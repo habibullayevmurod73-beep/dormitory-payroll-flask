@@ -1,0 +1,211 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, del_btn, pay_dialog, pay_edit_dialog, pay_edit_btn, ozod_dialog with context %}
+{% block title %}{{ w.name }}{% endblock %}
+{% block heading %}{{ w.name }}{% endblock %}
+{% block sub %}<div class="sub">{{ w.dept or "Bo'limsiz" }}{% if w.phone %} · {{ w.phone }}{% endif %}{% if not w.active %} · <span class="badge amber">Arxivda</span>{% endif %}{% if exempt_now %} · <span class="badge blue" title="{{ exempt_now.reason }}">Yotoqxona pulidan ozod</span>{% endif %}</div>{% endblock %}
+{% block actions %}
+  <a class="btn ghost" href="{{ url_for('workers_page') }}">{{ icon('left') }} Ro'yxat</a>
+  {% if not is_yotoq %}<button class="btn ghost" data-open="dlg-edit">{{ icon('edit') }} Tahrirlash</button>{% endif %}
+  {% if me.role == 'admin' %}<button class="btn ghost" data-open="dlg-transfer">{{ icon('right') }} Bo'limga o'tkazish</button>{% endif %}
+  {% if cur and can_write %}
+  <button class="btn" data-open="dlg-pay" data-set-worker_id="{{ w.id }}" data-set-name="{{ w.name }}"
+    data-set-info="{{ cur.section }}, {{ cur.room_no }}-xona · {{ cur.price|money }} so'm" data-set-amount="{{ -balance if balance < 0 else cur.price }}"
+    data-set-month="{{ m }}">{{ icon('plus') }} To'lov</button>
+  {% endif %}
+{% endblock %}
+{% block content %}
+<div class="grid g3">
+  <div class="card kpi {{ 'hero' if cur }}"><span class="chip">{{ icon('bed') }}</span><div class="label">Yotoqxona</div>
+    <div class="val" style="font-size:20px">{% if cur %}{{ cur.room_no }}-xona{% else %}Yashamaydi{% endif %}</div>
+    <div class="foot">{% if cur %}{{ cur.section }} · {{ cur.price|money }} so'm/oy · {{ month_label(cur.start_month) }} dan{% else %}&nbsp;{% endif %}</div></div>
+  <div class="card kpi"><span class="chip {{ 'c-red' if balance < 0 else 'c-green' }}">{{ icon('wallet') }}</span>
+    <div class="label">{{ 'Qarzi' if balance < 0 else ('Oldindan to\'lagan' if balance > 0 else 'Hisob') }}</div>
+    <div class="val {{ 'chiqim' if balance < 0 else 'kirim' }}">{{ (balance|abs)|money }}</div><div class="foot">{{ month_label(m) }} holatiga</div></div>
+  {% if not is_yotoq %}<div class="card kpi"><span class="chip c-primary">{{ icon('cash') }}</span><div class="label">Jami avans ({{ month_label(m) }})</div>
+    <div class="val">{{ avs|selectattr('month', 'equalto', m)|sum(attribute='amount')|money }}</div><div class="foot">barcha vaqt: {{ avs|sum(attribute='amount')|money }}</div></div>{% endif %}
+</div>
+
+{% if cur and can_write %}
+<div class="card mt"><div class="card-h"><h2>Yashash joyi</h2></div>
+  <div class="card-b grid g3">
+    <form method="post" action="{{ url_for('resident_move', rid=cur.id) }}" class="stack" style="gap:10px">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+      <b>Boshqa xonaga ko'chirish</b>
+      <select class="input" name="room_id" required>{% for rm in rooms %}<option value="{{ rm.id }}" {{ 'selected' if rm.id == cur.room_id }}>{{ rm.section }} · {{ rm.number }}-xona ({{ rm.price|money }})</option>{% endfor %}</select>
+      <div class="form-grid"><input class="input" type="month" name="month" value="{{ m }}" title="Qaysi oydan"><input class="input" name="price" data-money placeholder="narx (xonaniki)"></div>
+      <button class="btn ghost">Ko'chirish</button>
+    </form>
+    <form method="post" action="{{ url_for('resident_price', rid=cur.id) }}" class="stack" style="gap:10px">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+      <b>Oylik narxni o'zgartirish</b>
+      <input class="input" name="price" data-money value="{{ cur.price|money }}" required>
+      <span class="small muted">Barcha oylarga ta'sir qiladi. Faqat keyingi oydan o'zgarsa — «Ko'chirish»ni o'sha xona bilan ishlating.</span>
+      <button class="btn ghost">Saqlash</button>
+    </form>
+    <form method="post" action="{{ url_for('resident_leave', rid=cur.id) }}" class="stack" style="gap:10px" data-confirm="Yotoqxonadan chiqarilsinmi?">
+      {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+      <b>Yotoqxonadan chiqarish</b>
+      <label class="field">Oxirgi to'laydigan oyi<input class="input" type="month" name="end_month" value="{{ m }}" required></label>
+      <button class="btn danger">Chiqarish</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid g2 mt">
+  <div class="card">
+    <div class="card-h"><h2>Yotoqxona hisobi oyma-oy</h2></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Oy</th><th class="num">Kerak</th><th class="num">To'landi</th><th class="num">Farq</th></tr></thead>
+      <tbody>{% for l in ledger %}<tr><td>{{ month_label(l.m) }}</td><td class="num">{{ l.due|money }}</td>
+        <td class="num {{ 'kirim' if l.paid }}">{{ l.paid|money }}</td>
+        {% if l.exempt %}<span class="badge blue" style="margin-left:6px">ozod</span>{% endif %}{% set df = l.paid - l.due %}<td class="num {{ 'chiqim' if df < 0 else ('kirim' if df > 0) }}">{{ ('+' if df > 0 else '') ~ (df|money) }}</td></tr>
+      {% else %}<tr><td colspan="4" class="empty">Yotoqxonada yashamagan</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Yotoqxona to'lovlari</h2></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Sana</th><th>Oy</th><th>Usul</th><th class="num">Summa</th><th></th></tr></thead>
+      <tbody>{% for p in pays %}<tr><td class="nowrap">{{ p.date|ddate }}</td><td>{{ month_label(p.month) }}</td><td class="small">{{ METHODS[p.method] }}<div class="muted">{{ p.author or '' }}</div></td>
+        <td class="num kirim">{{ p.amount|money }}</td><td class="right nowrap">{% if can_delete(p) %}{{ pay_edit_btn(p, w.name) }}{{ del_btn(url_for('payment_delete', pid=p.id)) }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">To'lov yo'q</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+
+{% if is_manager or exs %}
+<div class="card mt">
+  <div class="card-h"><h2>Yotoqxona pulidan ozod qilish</h2>
+    {% if is_manager %}<button class="btn ghost sm" data-open="dlg-ozod" data-action="{{ url_for('exemption_add', wid=w.id) }}" data-set-oname="{{ w.name }}" data-set-start_month="{{ m }}" data-set-end_month="">{{ icon('plus', 15) }} Ozod qilish</button>{% endif %}</div>
+  <div class="list">{% for e in exs %}
+    <div class="row"><div><div class="t1">{{ month_label(e.start_month) }} — {{ month_label(e.end_month) if e.end_month else 'muddatsiz' }}</div>
+      <div class="t2">{{ e.reason }} · {{ e.author }}, {{ e.created_at[:10]|ddate }}</div></div>
+      {% if is_manager %}{{ del_btn(url_for('exemption_delete', eid=e.id), "Ozodlik bekor qilinsinmi? Shu oylar uchun yotoqxona puli yana hisoblanadi.") }}{% endif %}</div>
+  {% else %}<div class="empty small">Ozod qilinmagan — har oy yotoqxona puli hisoblanadi.</div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="grid g2 mt">
+  {% if not is_yotoq %}<div class="card">
+    <div class="card-h"><h2>Avanslar</h2></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Sana</th><th>Oy</th><th class="num">Summa</th><th>Kim</th><th></th></tr></thead>
+      <tbody>{% for a in avs %}<tr><td class="nowrap">{{ a.date|ddate }}</td><td>{{ month_label(a.month) }}</td><td class="num">{{ a.amount|money }}</td>
+        <td class="small muted">{{ a.author or '' }}</td><td class="right nowrap">{% if can_delete(a) %}{% if me.role == 'admin' %}<button class="icon-btn" title="Tahrirlash" data-open="dlg-aedit"
+          data-action="{{ url_for('avans_edit', aid=a.id) }}" data-set-amount="{{ a.amount|money }}" data-set-month="{{ a.month }}"
+          data-set-date="{{ a.date }}" data-set-note="{{ a.note or '' }}">{{ icon('edit', 16) }}</button>{% endif %}{{ del_btn(url_for('avans_delete', aid=a.id)) }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">Avans yo'q</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>{% endif %}
+  <div class="card">
+    <div class="card-h"><h2>Yashash tarixi</h2></div>
+    <div class="list">{% for r in res %}
+      <div class="row"><div><div class="t1">{{ r.section }} · {{ r.room_no }}-xona</div>
+        <div class="t2">{{ month_label(r.start_month) }} — {{ month_label(r.end_month) if r.end_month else 'hozirgacha' }}</div></div>
+        <span class="nowrap" style="display:flex;gap:6px;align-items:center"><b>{{ r.price|money }}</b>
+        {% if is_manager %}<button class="icon-btn" title="Tahrirlash" data-open="dlg-redit" data-action="{{ url_for('resident_edit', rid=r.id) }}"
+          data-set-room_id="{{ r.room_id }}" data-set-price="{{ r.price|money }}" data-set-start_month="{{ r.start_month }}"
+          data-set-end_month="{{ r.end_month or '' }}">{{ icon('edit', 16) }}</button>
+        {{ del_btn(url_for('resident_delete', rid=r.id), "Bu yashash yozuvi o'chirilsinmi? Shu oylar uchun yotoqxona puli hisoblanmay qoladi.") }}{% endif %}</span></div>
+    {% else %}<div class="empty">—</div>{% endfor %}</div>
+    {% if is_manager and not cur %}
+    <div class="card-b" style="border-top:1px solid var(--border)">
+      <button class="btn ghost sm" data-open="dlg-join">{{ icon('plus', 15) }} Yotoqxonaga joylashtirish</button></div>
+    {% endif %}
+    {% if me.role == 'admin' %}
+    <div class="card-b" style="border-top:1px solid var(--border)">
+      <form method="post" action="{{ url_for('worker_merge', wid=w.id) }}" class="stack" style="gap:10px"
+            data-confirm="Bu ishchining barcha yozuvlari tanlangan ishchiga o'tkazilsinmi? Bu ishchi arxivga tushadi.">
+        {{ csrf() }}
+        <b>Takror yozilganmi? Boshqa ishchi bilan birlashtirish</b>
+        <span class="small muted">Masalan «Hamidov Aziz» va «Xamidov Azizjon» bitta odam bo'lsa.</span>
+        <div style="display:flex;gap:10px"><select class="input" name="target" required><option value="">— asosiy ishchini tanlang —</option>
+          {% for o in others %}<option value="{{ o.id }}">{{ o.name }}{% if o.dept %} ({{ o.dept }}){% endif %}</option>{% endfor %}</select>
+          <button class="btn ghost">Birlashtirish</button></div>
+      </form>
+      <form method="post" action="{{ url_for('worker_archive', wid=w.id) }}" style="margin-top:14px">{{ csrf() }}
+        <button class="btn ghost sm">{{ 'Arxivdan qaytarish' if not w.active else 'Arxivga olish (ishdan ketgan)' }}</button></form>
+      <form method="post" action="{{ url_for('worker_delete', wid=w.id) }}" style="margin-top:10px" data-confirm="{{ w.name }} butunlay o'chirilsinmi?">{{ csrf() }}
+        <button class="btn ghost sm" style="color:var(--red)">{{ icon('trash', 15) }} Ishchini o'chirish (yozuvlari bo'lmasa)</button></form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block modals %}
+<dialog id="dlg-edit">
+  <form method="post" action="{{ url_for('worker_save') }}">
+    {{ csrf() }}<input type="hidden" name="id" value="{{ w.id }}">
+    <div class="dlg-h"><h3>Ishchini tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">To'liq ism<input class="input" name="name" value="{{ w.name }}" required></label>
+      {% if me.role == 'admin' %}<label class="field">Sex / bo'lim<select class="input" name="dept"><option value="">—</option>{% for d in depts %}<option {{ 'selected' if d.name == w.dept }}>{{ d.name }}</option>{% endfor %}</select></label>
+      {% else %}<label class="field">Sex / bo'lim<input class="input" value="{{ w.dept or '—' }}" disabled title="Bo'limni faqat Admin o'zgartiradi"></label>{% endif %}
+      <label class="field">Telefon<input class="input" name="phone" value="{{ w.phone or '' }}"></label>
+      <label class="field full">Izoh<input class="input" name="note" value="{{ w.note or '' }}"></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% if me.role == 'admin' %}
+<dialog id="dlg-transfer">
+  <form method="post" action="{{ url_for('workers_transfer') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><input type="hidden" name="wid" value="{{ w.id }}">
+    <div class="dlg-h"><h3>Boshqa bo'limga o'tkazish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <div class="hint"><b>{{ w.name }}</b> · hozir: {{ w.dept or "bo'limsiz" }}</div>
+      <label class="field">Yangi bo'lim / sex<select class="input" name="dept"><option value="">— tanlang —</option>
+        {% for d in depts if d.name != w.dept %}<option>{{ d.name }}</option>{% endfor %}</select></label>
+      <label class="field">yoki yangi bo'lim nomi<input class="input" name="new_dept" placeholder="ixtiyoriy"></label>
+      <div class="small muted">Avans va to'lov tarixi o'zgarmaydi. Avans sahifasida endi yangi bo'lim ichida ko'rinadi.</div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">O'tkazish</button></div>
+  </form>
+</dialog>
+{% endif %}
+{{ pay_dialog(m) }}
+{{ pay_edit_dialog() }}
+{% if is_manager %}
+{{ ozod_dialog() }}
+<dialog id="dlg-aedit">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Avansni tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field">Summa<input class="input big" name="amount" data-money required></label>
+      <label class="field">Qaysi oy avansi<input class="input" type="month" name="month" required></label>
+      <label class="field">Sana<input class="input" type="date" name="date"></label>
+      <label class="field">Izoh<input class="input" name="note"></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-redit">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Yashash yozuvini tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">Xona<select class="input" name="room_id">{% for rm in rooms %}<option value="{{ rm.id }}">{{ rm.section }} · {{ rm.number }}-xona</option>{% endfor %}</select></label>
+      <label class="field">Oylik narx<input class="input" name="price" data-money required></label>
+      <span></span>
+      <label class="field">Qaysi oydan<input class="input" type="month" name="start_month" required></label>
+      <label class="field">Oxirgi oy (bo'sh = hozir ham yashaydi)<input class="input" type="month" name="end_month"></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-join">
+  <form method="post" action="{{ url_for('resident_add') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><input type="hidden" name="name" value="{{ w.name }}">
+    <div class="dlg-h"><h3>Yotoqxonaga joylashtirish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">Xona<select class="input" name="room_id" required>{% for rm in rooms %}<option value="{{ rm.id }}">{{ rm.section }} · {{ rm.number }}-xona ({{ rm.price|money }})</option>{% endfor %}</select></label>
+      <label class="field">Oylik narx<input class="input" name="price" data-money placeholder="xona narxi"></label>
+      <label class="field">Qaysi oydan<input class="input" type="month" name="start_month" value="{{ m }}" required></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Joylashtirish</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

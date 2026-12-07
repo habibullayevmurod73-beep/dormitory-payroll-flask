@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Bosh sahifa{% endblock %} · Murod Hisob-kitob</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234f46e5'/><path d='M7 22v-9m0 5h18m0 4v-5a3 3 0 0 0-3-3h-7v4' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/></svg>">
+</head>
+<body>
+{% set nav = [
+  ('dashboard', 'home', 'Bosh sahifa'),
+  ('rooms_page', 'bed', 'Yotoqxona'),
+  ('payments_page', 'wallet', "To'lovlar"),
+  ('avans_page', 'cash', 'Avans'),
+  ('kassa_page', 'box', 'Kassa'),
+  ('salary_page', 'staff', 'Oyliklar'),
+  ('workers_page', 'users', 'Ishchilar'),
+  ('report_page', 'chart', 'Hisobot'),
+  ('settings_page', 'settings', 'Sozlamalar'),
+] %}
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="{{ url_for('avans_page' if is_bolim else 'dashboard') }}">
+      <span class="brand-logo">{{ icon('bed', 20) }}</span>
+      <span><b>Murod</b><small>Hisob-kitob</small></span>
+    </a>
+    <nav>
+      {% for ep, ic, label in nav if (not is_bolim or ep in ('avans_page', 'settings_page'))
+            and (not is_yotoq or ep in ('dashboard', 'rooms_page', 'payments_page', 'kassa_page', 'salary_page', 'settings_page')) and (ep != 'report_page' or me.role in ('admin', 'vakil')) %}
+      <a href="{{ url_for(ep) }}" class="{{ 'active' if request.endpoint == ep or (ep == 'workers_page' and request.endpoint == 'worker_page') }}">
+        {{ icon(ic) }}<span>{{ label }}</span>{% if ep == 'avans_page' and pending_count %}<em class="nav-badge">{{ pending_count }}</em>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="side-foot">
+      <div class="me">
+        <span class="avatar">{{ (me.full_name or me.username)[:1]|upper }}</span>
+        <span><b>{{ me.full_name or me.username }}</b><small>{{ ROLES[me.role] }}{% if is_yotoq and not me.can_edit %} · ko'rish{% endif %}</small></span>
+      </div>
+      <a href="{{ url_for('logout') }}" class="icon-btn" title="Chiqish">{{ icon('logout') }}</a>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        {% block sub %}{% endblock %}
+      </div>
+      <div class="top-actions">{% block actions %}{% endblock %}</div>
+    </header>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}<div class="toasts">
+        {% for cat, msg in msgs %}<div class="toast {{ cat }}">{{ icon('check' if cat == 'success' else 'alert') }}<span>{{ msg }}</span></div>{% endfor %}
+      </div>{% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% block modals %}{% endblock %}
+<script src="{{ url_for('static', filename='app.js') }}?v=4"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

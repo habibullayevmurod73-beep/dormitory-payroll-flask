@@ -1,0 +1,303 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import month_nav, pay_dialog, pay_btn, csrf with context %}
+{% block title %}Hisobot · {{ month_label(m) }}{% endblock %}
+{% block heading %}Oylik hisobot{% endblock %}
+{% block sub %}<div class="sub">Avans, yotoqxona va kassa — bir sahifada</div>{% endblock %}
+{% block actions %}
+  {{ month_nav('report_page', m) }}
+  <a class="btn ghost" href="{{ url_for('report_excel', m=m) }}">{{ icon('download') }} Excel</a>
+  <button class="btn" onclick="window.print()">{{ icon('print') }} Chop etish</button>
+{% endblock %}
+
+{% macro donut(p, color, label, size=96) %}
+<div class="donut" style="width:{{ size }}px;height:{{ size }}px">
+  <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9155" class="d-bg"/>
+    <circle cx="18" cy="18" r="15.9155" class="d-fg" style="stroke:{{ color }};stroke-dasharray:{{ [p, 100]|min }} 100"/></svg>
+  <div class="d-txt"><b>{{ p }}%</b><span>{{ label }}</span></div>
+</div>
+{% endmacro %}
+
+{% macro delta(d, bad=false) %}
+{% if d is none %}<span class="dl dl-n">—</span>
+{% elif d == 0 %}<span class="dl dl-n">0%</span>
+{% else %}{% set good = (d > 0) != bad %}<span class="dl {{ 'dl-g' if good else 'dl-r' }}">{{ '▲' if d > 0 else '▼' }} {{ d|abs }}%</span>{% endif %}
+{% endmacro %}
+
+{% block content %}
+{% set a = r.av %}{% set d = r.dorm %}{% set k = r.kassa %}
+{% set unpaid_n = d.unpaid|selectattr('status', 'equalto', 'unpaid')|list|length %}
+{% set cmp = {} %}{% for c in r.compare %}{% set _ = cmp.update({c.name: c}) %}{% endfor %}
+
+<nav class="rnav no-print">
+  <a href="#umumiy">{{ icon('home', 15) }} Umumiy</a>
+  <a href="#avans">{{ icon('cash', 15) }} Avans</a>
+  <a href="#yotoqxona">{{ icon('bed', 15) }} Yotoqxona</a>
+  <a href="#kassa">{{ icon('box', 15) }} Kassa</a>
+</nav>
+
+<!-- ============ UMUMIY ============ -->
+<section id="umumiy" class="rsec">
+  <div class="rhero">
+    <div class="rhero-t">
+      <div class="rhero-m">{{ month_label(m) }}</div>
+      <div class="rhero-s">oylik hisobot · {{ r.made.strftime('%d.%m.%Y %H:%M') }} holatiga</div>
+    </div>
+    <div class="rhero-k">
+      <div><span>Avans olganlar</span><b>{{ a.took }} <small>/ {{ a.workers }}</small></b>{{ delta(cmp['Avans olganlar (kishi)'].d) }}</div>
+      <div><span>Jami avans</span><b>{{ a.total|money }}</b>{{ delta(cmp['Jami avans'].d) }}</div>
+      <div><span>Yotoqxona yig'ildi</span><b>{{ d.st.collected|money }}</b>{{ delta(cmp["Yotoqxona: yig'ildi"].d) }}</div>
+      <div><span>Kassa qoldig'i</span><b>{{ k.end|money }}</b><span class="dl dl-n">{{ '+' if k.end >= k.start }}{{ (k.end - k.start)|money }}</span></div>
+    </div>
+  </div>
+
+  {% set actions = [] %}
+  {% if a.pend_n %}{% set _ = actions.append(('amber', 'alert', a.pend_n ~ ' ta avans tasdiqlanmagan', a.pend_s|money ~ " so'm kutib turibdi", url_for('avans_page', m=m), 'Tasdiqlash')) %}{% endif %}
+  {% if a.workers - a.took %}{% set _ = actions.append(('blue', 'users', (a.workers - a.took) ~ ' kishi avans olmagan', "yozilmay qolganini tekshiring", '#olmaganlar', "Ko'rish")) %}{% endif %}
+  {% if d.unpaid %}{% set _ = actions.append(('red', 'bed', d.unpaid|length ~ ' kishi yotoqxona pulini to\'lamagan', "umumiy qarz " ~ (d.st.debt|money) ~ " so'm", '#tolamaganlar', "To'lov yozish")) %}{% endif %}
+  {% if a.over %}{% set _ = actions.append(('amber', 'cash', a.over|length ~ ' kishi limitdan oshgan', "to'liq ishlamasa qarzga chiqadi", '#limit', "Ko'rish")) %}{% endif %}
+  <div class="card mt">
+    <div class="card-h"><h2>Diqqat talab qiladi</h2><span class="muted small">bosib, kerakli joyga o'ting</span></div>
+    <div class="card-b">
+      {% if actions %}
+      <div class="acts">{% for c, ic, t, s, href, btn in actions %}
+        <a class="act act-{{ c }}" href="{{ href }}"><span class="act-ic">{{ icon(ic, 20) }}</span>
+          <span class="act-tx"><b>{{ t }}</b><small>{{ s }}</small></span><span class="act-go">{{ btn }} →</span></a>
+      {% endfor %}</div>
+      {% else %}<div class="hint green">✅ Hammasi joyida: barcha avanslar tasdiqlangan, hamma yotoqxona pulini to'lagan.</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="grid g-main mt">
+    <div class="card">
+      <div class="card-h"><h2>Xulosa</h2></div>
+      <div class="card-b"><ul class="summary">
+        <li><b>{{ a.workers }}</b> ishchidan <b>{{ a.took }}</b> tasi ({{ a.pct }}%) avans oldi — jami <b>{{ a.total|money }}</b> so'm, o'rtacha {{ a.avg|money }}.</li>
+        <li>Yotoqxonada <b>{{ d.st.count }}</b> kishi ({{ d.cap }} o'rin): <b class="kirim">{{ d.paid|length }}</b> to'ladi,
+          {% if d.partial %}<b style="color:var(--amber)">{{ d.partial|length }}</b> qisman, {% endif %}<b class="chiqim">{{ unpaid_n }}</b> to'lamadi{% if d.exempt %}, {{ d.exempt|length }} ozod{% endif %} — yig'ilish <b>{{ d.pct }}%</b>.</li>
+        {% if d.came or d.left %}<li>Yotoqxonaga <b>{{ d.came|length }}</b> kishi keldi, <b>{{ d.left|length }}</b> kishi ketdi.</li>{% endif %}
+        <li>Kassa: <b>{{ k.start|money }}</b> → kirim <b class="kirim">+{{ k.in|money }}</b>, chiqim <b class="chiqim">−{{ k.out|money }}</b> → <b>{{ k.end|money }}</b> so'm.
+          {% if k.cats %}Eng katta xarajat — <b>{{ k.cats[0][0] }}</b> ({{ k.cats[0][1]|money }}).{% endif %}</li>
+      </ul></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>O'tgan oy bilan</h2><span class="muted small">{{ month_label(r.prev) }}</span></div>
+      <div class="table-wrap"><table class="t cmp">
+        <tbody>{% for c in r.compare %}<tr><td>{{ c.name }}</td>
+          <td class="num"><b>{{ c.cur|money if 'money' in c.kind else (c.cur ~ ('%' if c.kind == 'pct' else '')) }}</b>
+            <div class="small muted">{{ c.old|money if 'money' in c.kind else (c.old ~ ('%' if c.kind == 'pct' else '')) }}</div></td>
+          <td class="num">{{ delta(c.d, c.kind == 'money_bad') }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="card mt">
+    <div class="card-h"><h2>Oxirgi 6 oy</h2>
+      <div class="legend"><span><i style="background:#6366f1"></i>Avans</span><span><i style="background:#10b981"></i>Yotoqxona tushumi</span><span><i style="background:#f43f5e"></i>Kassa xarajati</span></div></div>
+    <div class="card-b"><div class="chart" style="height:200px">
+      {% for t in r.trend %}
+      <div class="col {{ 'now' if t.m == m }}" data-tip="<b>{{ month_label(t.m) }}</b><br>Avans: {{ t.avans|money }} ({{ t.took }} kishi)<br>Yotoqxona: {{ t.dorm|money }}<br>Xarajat: {{ t.out|money }}">
+        <div class="bars"><div class="bar" style="height:{{ t.h_av }}%;background:linear-gradient(180deg,#818cf8,#4f46e5)"></div>
+          <div class="bar k" style="height:{{ t.h_dorm }}%"></div><div class="bar c" style="height:{{ t.h_out }}%"></div></div>
+        <div class="lbl">{{ t.label }}</div></div>
+      {% endfor %}
+    </div></div>
+  </div>
+</section>
+
+<!-- ============ AVANS ============ -->
+<section id="avans" class="rsec">
+  <div class="rsec-h"><span class="rsec-ic">{{ icon('cash', 20) }}</span><div><h2>Avans</h2><span class="muted">kim oldi, kim olmadi, bo'limlar bo'yicha</span></div></div>
+  <div class="card">
+    <div class="card-b av-top">
+      {{ donut(a.pct, '#6366f1', 'oldi', 120) }}
+      <div class="tiles t3">
+        <div class="tile"><span>Avans olgan</span><b>{{ a.took }} kishi</b></div>
+        <div class="tile"><span>Olmagan</span><b class="chiqim">{{ a.workers - a.took }} kishi</b></div>
+        <div class="tile"><span>Jami avans</span><b>{{ a.total|money }}</b></div>
+        <div class="tile"><span>O'rtacha</span><b>{{ a.avg|money }}</b></div>
+        <div class="tile"><span>Yotoqxona ushlandi</span><b>{{ a.dorm|money }}</b></div>
+        <div class="tile"><span>Limitdan oshgan</span><b style="color:var(--amber)">{{ a.over|length }} kishi</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dept-grid mt">{% for x in a.depts %}
+    <div class="card dept">
+      <div class="dept-h"><b>{{ x.name }}</b>{% if x.over %}<span class="badge amber">{{ x.over }} limitdan oshgan</span>{% endif %}</div>
+      <div class="dept-b">{{ donut(x.pct, '#6366f1', x.took ~ '/' ~ x.total, 76) }}
+        <div class="dept-n"><div><span>Jami</span><b>{{ x.avans|money }}</b></div>
+          <div><span>O'rtacha</span><b>{{ x.avg|money }}</b></div>
+          <div><span>Yotoqxona</span><b>{{ x.dorm|money if x.dorm else '—' }}</b></div>
+          {% if x.limit %}<div><span>Limit</span><b>{{ x.limit|money }}</b></div>{% endif %}</div></div>
+      {% if x.missing %}<a class="dept-f" href="#olmaganlar">{{ x.missing|length }} kishi avans olmagan →</a>{% else %}<div class="dept-f ok">✓ Hamma oldi</div>{% endif %}
+    </div>
+  {% endfor %}</div>
+
+  <div class="card mt" id="olmaganlar">
+    <div class="card-h">
+      <h2>Avans olmaganlar ({{ a.workers - a.took }})</h2>
+      <label class="search" style="min-width:220px">{{ icon('search', 16) }}<input class="input" placeholder="Ism bo'yicha qidirish" data-filter="#miss-t tbody tr.mrow"></label>
+    </div>
+    <div class="table-wrap" style="max-height:560px;overflow:auto"><table class="t" id="miss-t">
+      <thead><tr><th style="width:44px">#</th><th>Ishchi</th><th>Yotoqxona</th><th></th></tr></thead>
+      <tbody>{% for x in a.depts if x.missing %}
+        <tr class="grp"><td colspan="4"><b>{{ x.name }}</b> <span class="muted small">· {{ x.missing|length }} kishi olmagan ({{ x.took }} / {{ x.total }} olgan)</span></td></tr>
+        {% for n in x.missing %}
+        <tr class="mrow"><td class="muted">{{ loop.index }}</td>
+          <td><b>{{ n.name }}</b>{% if n.pending %} <span class="badge amber">avansi tasdiqlanmagan</span>{% endif %}</td>
+          <td class="small muted">{{ n.room or '—' }}{% if n.dorm %} · <span class="chiqim">ushlash kerak {{ n.dorm|money }}</span>{% endif %}</td>
+          <td class="right"><button class="btn sm" data-open="dlg-quick-av" data-set-name="{{ n.name }}" data-set-qname="{{ n.name }}"
+              data-set-dept="{{ n.dept }}" data-set-qinfo="{{ n.dept }}{% if n.room %} · {{ n.room }}{% endif %}"
+              data-set-dorm_amount="{{ n.dorm|money if n.dorm else '' }}" data-set-amount="">{{ icon('plus', 14) }} Avans yozish</button></td></tr>
+        {% endfor %}
+      {% else %}<tr><td colspan="4" class="empty">Hamma avans olgan 🎉</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+
+  <div class="grid g2 mt">
+    <div class="card">
+      <div class="card-h"><h2>Eng ko'p avans olganlar</h2></div>
+      <div class="list">{% for s in a.top %}
+        <div class="row"><div style="display:flex;gap:12px;align-items:center"><span class="rank">{{ loop.index }}</span>
+          <div><div class="t1">{{ s.name }}</div><div class="t2">{{ s.dept }}</div></div></div>
+          <b class="nowrap">{{ s.jami|money }}</b></div>
+      {% else %}<div class="empty">Avans yo'q</div>{% endfor %}</div>
+    </div>
+    <div class="card {{ 'attn' if a.over }}" id="limit">
+      <div class="card-h"><h2>⚠ Limitdan oshganlar ({{ a.over|length }})</h2></div>
+      <div class="table-wrap" style="max-height:520px;overflow:auto"><table class="t">
+        <thead><tr><th>Ishchi</th><th class="num">Oy jami</th><th class="num">Limit</th><th class="num">Oshgan</th></tr></thead>
+        <tbody>{% for x in a.over %}<tr><td><b>{{ x.name }}</b><div class="small muted">{{ x.dept }}</div></td><td class="num">{{ x.jami|money }}</td>
+          <td class="num muted">{{ x.limit|money }}</td><td class="num chiqim">+{{ (x.jami - x.limit)|money }}</td></tr>
+        {% else %}<tr><td colspan="4" class="empty">Hech kim limitdan oshmagan</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ YOTOQXONA ============ -->
+<section id="yotoqxona" class="rsec">
+  <div class="rsec-h"><span class="rsec-ic" style="background:var(--green-soft);color:var(--green)">{{ icon('bed', 20) }}</span>
+    <div><h2>Yotoqxona</h2><span class="muted">kim to'ladi, kim qarzdor</span></div></div>
+  <div class="card">
+    <div class="card-b av-top">
+      {{ donut(d.pct, '#10b981', "yig'ildi", 120) }}
+      <div style="flex:1;min-width:260px">
+        <div class="tiles t4">
+          <div class="tile"><span>Yashadi</span><b>{{ d.st.count }} / {{ d.cap }}</b></div>
+          <div class="tile"><span>Yig'ilishi kerak</span><b>{{ d.st.expected|money }}</b></div>
+          <div class="tile"><span>Yig'ildi</span><b class="kirim">{{ d.st.collected|money }}</b></div>
+          <div class="tile"><span>Umumiy qarz</span><b class="chiqim">{{ d.st.debt|money }}</b></div>
+        </div>
+        {% set tot = d.st.count or 1 %}
+        <div class="stackbar mt">
+          <i class="sb-green" style="width:{{ d.paid|length / tot * 100 }}%" data-tip="To'lagan: {{ d.paid|length }}"></i>
+          <i class="sb-amber" style="width:{{ d.partial|length / tot * 100 }}%" data-tip="Qisman: {{ d.partial|length }}"></i>
+          <i class="sb-red" style="width:{{ unpaid_n / tot * 100 }}%" data-tip="To'lamagan: {{ unpaid_n }}"></i>
+          <i class="sb-blue" style="width:{{ d.exempt|length / tot * 100 }}%" data-tip="Ozod: {{ d.exempt|length }}"></i>
+        </div>
+        <div class="legend" style="margin-top:8px;flex-wrap:wrap">
+          <span><i style="background:var(--green)"></i>To'lagan {{ d.paid|length }}</span><span><i style="background:var(--amber)"></i>Qisman {{ d.partial|length }}</span>
+          <span><i style="background:var(--red)"></i>To'lamagan {{ unpaid_n }}</span><span><i style="background:#3b82f6"></i>Ozod {{ d.exempt|length }}</span>
+          <span class="muted">· {% for k_, v in d.methods.items() if v %}{{ METHODS[k_] }}: {{ v|money }}{{ '; ' if not loop.last }}{% endfor %}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g-main mt">
+    <div class="card" id="tolamaganlar">
+      <div class="card-h"><h2>To'lamaganlar ({{ d.unpaid|length }})</h2><span class="muted small">qarz — o'tgan oylar bilan birga</span></div>
+      <div class="table-wrap" style="max-height:560px;overflow:auto"><table class="t">
+        <thead><tr><th>Ism</th><th>Xona</th><th class="num">Qarz</th><th></th></tr></thead>
+        <tbody>{% for x in d.unpaid %}<tr><td><b>{{ x.name }}</b><div class="small muted">{{ x.dept or '' }}{% if x.paid %} · to'lagan {{ x.paid|money }}{% endif %}</div></td>
+          <td class="nowrap small">{{ x.section }} · {{ x.room_no }}</td>
+          <td class="num chiqim"><b>{{ x.debt|money }}</b></td>
+          <td class="right">{% if can_write %}{{ pay_btn(x, m) }}{% endif %}</td></tr>
+        {% else %}<tr><td colspan="4" class="empty">Hamma to'lagan 🎉</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-h"><h2>Kelganlar va ketganlar</h2></div>
+        <div class="list">
+          {% for x in d.came %}<div class="row"><span><span class="badge green plain">keldi</span> {{ x.name }}</span><span class="small muted">{{ x.section }} · {{ x.number }}</span></div>{% endfor %}
+          {% for x in d.left %}<div class="row"><span><span class="badge red plain">ketdi</span> {{ x.name }}</span><span class="small muted">{{ x.section }} · {{ x.number }}</span></div>{% endfor %}
+          {% if not d.came and not d.left %}<div class="empty">O'zgarish bo'lmadi</div>{% endif %}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Ozod qilinganlar ({{ d.exempt|length }})</h2></div>
+        <div class="list">{% for x in d.exempt %}<div class="row"><span>{{ x.name }}</span><span class="small muted">{{ x.exempt_reason }}</span></div>
+        {% else %}<div class="empty">Yo'q</div>{% endfor %}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ KASSA ============ -->
+<section id="kassa" class="rsec">
+  <div class="rsec-h"><span class="rsec-ic" style="background:var(--amber-soft);color:var(--amber)">{{ icon('box', 20) }}</span>
+    <div><h2>Kassa</h2><span class="muted">pul qayerdan keldi, qayerga ketdi</span></div></div>
+  <div class="card"><div class="card-b">
+    <div class="flow">
+      <div><span class="muted small">Oy boshida</span><b>{{ k.start|money }}</b></div>
+      <div class="f-in"><span class="small">+ Kirim</span><b>{{ k.in|money }}</b></div>
+      <div class="f-out"><span class="small">− Chiqim</span><b>{{ k.out|money }}</b></div>
+      <div class="f-end"><span class="small">= Oy oxirida</span><b>{{ k.end|money }}</b></div>
+    </div>
+  </div></div>
+  <div class="grid g2 mt">
+    <div class="card">
+      <div class="card-h"><h2>Xarajatlar turi</h2></div>
+      <div class="card-b">{% for name, s in k.cats %}
+        <div class="hbar"><span>{{ name }}</span><span class="track"><i style="width:{{ (s / k.max_cat * 100)|round(1) }}%"></i></span>
+          <b class="nowrap">{{ s|money }} <span class="muted small">{{ (s / r.cat_total * 100)|round|int }}%</span></b></div>
+      {% else %}<div class="empty">Chiqim bo'lmagan</div>{% endfor %}</div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Eng katta 5 xarajat</h2><a class="btn ghost sm no-print" href="{{ url_for('kassa_page', m=m) }}">Hammasi →</a></div>
+      <div class="list">{% for x in r.top_out %}
+        <div class="row"><div><div class="t1">{{ x.note }}</div><div class="t2">{{ x.date|ddate }} · {{ x.category }}</div></div>
+          <b class="chiqim nowrap">−{{ x.amount|money }}</b></div>
+      {% else %}<div class="empty">Chiqim bo'lmagan</div>{% endfor %}</div>
+    </div>
+  </div>
+  {% if k.staff %}
+  <div class="card mt">
+    <div class="card-h"><h2>Xodimlar oyligi — {{ month_label(m) }}</h2><a class="btn ghost sm no-print" href="{{ url_for('salary_page', y=m[:4]) }}">Oyliklar →</a></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Xodim</th><th class="num">Oylik</th><th class="num">Berildi</th><th class="num">Qoldi</th><th>Holat</th></tr></thead>
+      <tbody>{% for x in k.staff %}<tr><td><b>{{ x.name }}</b><div class="small muted">{{ x.position or '' }}</div></td>
+        <td class="num">{{ x.due|money }}</td><td class="num">{{ x.paid|money if x.paid else '—' }}</td>
+        <td class="num {{ 'chiqim' if x.due > x.paid }}">{{ (x.due - x.paid)|money if x.due > x.paid else '—' }}</td>
+        <td>{% if x.st == 'paid' %}<span class="badge green">Berildi</span>{% elif x.st == 'partial' %}<span class="badge amber">Qisman</span>{% else %}<span class="badge red">Berilmagan</span>{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block modals %}
+{{ pay_dialog(m) }}
+<dialog id="dlg-quick-av">
+  <form method="post" action="{{ url_for('avans_add') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <input type="hidden" name="name"><input type="hidden" name="dept"><input type="hidden" name="dorm" value="1">
+    <div class="dlg-h"><h3>Avans yozish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <div class="hint"><b data-field="qname"></b> · <span data-field="qinfo"></span></div>
+      <div class="form-grid">
+        <label class="field">Qaysi oy avansi<input class="input" type="month" name="month" value="{{ m }}" required></label>
+        <label class="field">Sana<input class="input" type="date" name="date" value="{{ today }}"></label>
+        <label class="field">Avans summasi (so'm)<input class="input big" name="amount" data-money inputmode="numeric" placeholder="0" autofocus></label>
+        <label class="field">Yotoqxona uchun ushlash<input class="input big" name="dorm_amount" data-money inputmode="numeric" placeholder="0"></label>
+        <label class="field full">Izoh<input class="input" name="note" placeholder="masalan: yozilmay qolgan edi"></label>
+      </div>
+      <div class="small muted">Saqlangach ishchi «avans olmaganlar» ro'yxatidan chiqadi. Limitdan oshsa — ogohlantirish chiqadi.</div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn green">{{ icon('check') }} Saqlash</button></div>
+  </form>
+</dialog>
+{% endblock %}

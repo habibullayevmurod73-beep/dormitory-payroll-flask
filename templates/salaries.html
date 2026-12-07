@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, del_btn with context %}
+{% block title %}Oyliklar{% endblock %}
+{% block heading %}Yotoqxona xodimlari oyligi{% endblock %}
+{% block sub %}<div class="sub">Kim qaysi oy uchun oylik oldi, kim olmadi — bir jadvalda. Oylik kassadan chiqim bo'lib yoziladi.</div>{% endblock %}
+{% block actions %}
+  <div class="month-nav">
+    <a class="icon-btn" href="{{ url_for('salary_page', y=year - 1) }}" title="Oldingi yil">{{ icon('left') }}</a>
+    <span class="month-pill" style="cursor:default">{{ year }}-yil</span>
+    <a class="icon-btn" href="{{ url_for('salary_page', y=year + 1) }}" title="Keyingi yil">{{ icon('right') }}</a>
+  </div>
+  {% if is_manager %}<button class="btn ghost" data-open="dlg-staff" data-action="{{ url_for('staff_save') }}" data-set-id="" data-set-name=""
+    data-set-position="" data-set-start_month="{{ m }}" data-set-aliases="" data-set-note="">{{ icon('plus') }} Xodim</button>{% endif %}
+  {% if can_write and staff %}<button class="btn" data-open="dlg-sal" data-set-month="{{ m }}" data-set-amount="" data-set-n="1">{{ icon('cash') }} Oylik berish</button>{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set pct_ = (this_paid / this_due * 100)|round|int if this_due else 0 %}
+<div class="grid g4">
+  <div class="card kpi hero"><span class="chip">{{ icon('staff') }}</span><div class="label">Xodimlar</div>
+    <div class="val">{{ staff|length }} <small>kishi</small></div><div class="foot">oylik oladiganlar</div></div>
+  <div class="card kpi"><span class="chip c-primary">{{ icon('wallet') }}</span><div class="label">{{ month_label(pm) }} uchun kerak</div>
+    <div class="val">{{ this_due|money }}</div><div class="foot">berildi: {{ this_paid|money }}</div>
+    <div class="progress"><i style="width:{{ [pct_, 100]|min }}%"></i></div></div>
+  <div class="card kpi"><span class="chip c-green">{{ icon('check') }}</span><div class="label">{{ year }}-yil davomida berildi</div>
+    <div class="val">{{ board|sum(attribute='year_paid')|money }}</div><div class="foot">barcha xodimlarga</div></div>
+  <div class="card kpi"><span class="chip c-red">{{ icon('alert') }}</span><div class="label">Bizning qarzimiz</div>
+    <div class="val {{ 'chiqim' if debt }}">{{ debt|money }}</div><div class="foot">berilmay qolgan oyliklar (hozirgacha)</div></div>
+</div>
+
+{% if hints and is_manager %}
+<form class="card mt attn" method="post" action="{{ url_for('staff_seed') }}">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+  <div class="card-h"><h2>Kassa yozuvlaridan topilgan xodimlar</h2><span class="muted small">tekshiring va qo'shing — keyin o'zgartirsa bo'ladi</span></div>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th style="width:40px"></th><th>Ism</th><th>Lavozim</th><th>Oylik</th><th>Qaysi oydan hisoblanadi</th></tr></thead>
+    <tbody>{% for i, name, pos, sal, al, start in hints %}
+      <tr><td><input type="checkbox" name="use_{{ i }}" value="1" checked style="width:18px;height:18px"></td>
+        <td><input class="input" name="name_{{ i }}" value="{{ name }}" style="padding:6px 10px"></td>
+        <td><input class="input" name="pos_{{ i }}" value="{{ pos }}" placeholder="lavozim" style="padding:6px 10px"></td>
+        <td><input class="input" name="salary_{{ i }}" data-money value="{{ sal|money }}" style="padding:6px 10px;width:150px"></td>
+        <td><input class="input" type="month" name="start_{{ i }}" value="{{ start }}" style="padding:6px 10px;width:180px"></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <div class="card-b" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border)">
+    <span class="small muted">«Qaysi oydan» — shu oydan boshlab oylik qarz sifatida hisoblanadi. Oylik keyin o'zgargan bo'lsa (masalan, 1 mln → 1,5 mln) xodim sozlamalarida qo'shasiz.</span>
+    <button class="btn green">{{ icon('check') }} Tanlanganlarni qo'shish</button>
+  </div>
+</form>
+{% endif %}
+
+<div class="card mt">
+  <div class="card-h"><h2>{{ year }}-yil — oyma-oy</h2>
+    <div class="legend" style="flex-wrap:wrap">
+      <span><i style="background:var(--green)"></i>to'liq berildi</span><span><i style="background:var(--amber)"></i>qisman</span>
+      <span><i style="background:var(--red)"></i>berilmagan</span><span><i style="background:#3b82f6"></i>oldindan</span>
+      <span class="muted">· katakni bosib oylik bering</span></div></div>
+  <div class="table-wrap"><table class="t sal-board">
+    <thead><tr><th>Xodim</th>{% for i in range(12) %}<th class="center {{ 'cur' if (year ~ '-' ~ '%02d'|format(i + 1)) == m }}">{{ ['Yan','Fev','Mar','Apr','May','Iyun','Iyul','Avg','Sen','Okt','Noy','Dek'][i] }}</th>{% endfor %}<th class="num">Hisob</th></tr></thead>
+    <tbody>{% for b in board %}
+      <tr class="{{ 'muted-row' if not b.s.active }}">
+        <td class="nowrap"><b>{{ b.s.name }}</b>{% if not b.s.active %} <span class="badge gray plain">bo'shagan</span>{% endif %}
+          <div class="small muted">{{ b.s.position or '' }} · {{ b.salary|money }}</div></td>
+        {% for c in b.cells %}
+        <td class="center"><button class="scell sc-{{ c.st }}" {% if can_write and b.s.active and c.st != 'none' %}data-open="dlg-sal" data-set-staff_id="{{ b.s.id }}"
+            data-set-month="{{ c.m }}" data-set-n="1" data-set-amount="{{ (c.left or c.due)|money }}"{% else %}disabled{% endif %}
+            data-tip="<b>{{ b.s.name }}</b> · {{ month_label(c.m) }}<br>Oylik: {{ c.due|money }}<br>Berildi: {{ c.paid|money }}{% if c.left and c.st not in ('future', 'none') %}<br>Qoldi: {{ c.left|money }}{% endif %}">
+          {% if c.st in ('paid', 'over') %}✓{% if c.st == 'over' %}+{% endif %}<small>{{ c.paid|mln }}</small>
+          {% elif c.st in ('partial', 'advance') %}<small>{{ c.paid|mln }}</small>
+          {% elif c.st == 'unpaid' %}✕
+          {% elif c.st == 'current' %}<small>joriy</small>{% elif c.st == 'future' %}·{% else %}&nbsp;{% endif %}</button></td>
+        {% endfor %}
+        <td class="num nowrap">{% if b.balance < 0 %}<b class="chiqim">qarzimiz {{ (-b.balance)|money }}</b>
+          {% elif b.balance > 0 %}<b style="color:#2563eb">oldindan {{ b.balance|money }}</b>{% else %}<span class="kirim">✓ hisob teng</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="14" class="empty">Hali xodim qo'shilmagan{% if is_manager %} — «+ Xodim» tugmasini bosing{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+
+{% if is_manager and board %}
+<div class="card mt">
+  <div class="card-h"><h2>Xodimlar sozlamalari</h2><span class="muted small">oylik miqdori o'zgarishi, ishdan bo'shash</span></div>
+  <div class="staff-grid card-b">{% for b in board %}
+    <div class="staff-card">
+      <div class="staff-h"><div><b>{{ b.s.name }}</b><div class="small muted">{{ b.s.position or '' }} · {{ month_label(b.s.start_month) }} dan</div></div>
+        <span style="display:flex;gap:6px">
+          <button class="icon-btn" title="Tahrirlash" data-open="dlg-staff" data-action="{{ url_for('staff_save') }}" data-set-id="{{ b.s.id }}"
+            data-set-name="{{ b.s.name }}" data-set-position="{{ b.s.position or '' }}" data-set-start_month="{{ b.s.start_month }}"
+            data-set-aliases="{{ b.s.aliases or '' }}" data-set-note="{{ b.s.note or '' }}">{{ icon('edit', 16) }}</button>
+          <form method="post" action="{{ url_for('staff_toggle', sid=b.s.id) }}" class="inline" data-confirm="{{ 'Ishdan bo\'shadi deb belgilansinmi?' if b.s.active else 'Qaytarilsinmi?' }}">{{ csrf() }}
+            <input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn ghost sm">{{ "Bo'shadi" if b.s.active else 'Qaytarish' }}</button></form>
+        </span></div>
+      <div class="small" style="margin:8px 0 6px;color:var(--muted)">Oylik miqdori:</div>
+      {% for r in b.rates %}<div class="rate-row"><span>{{ month_label(r.from_month) }} dan</span><b>{{ r.salary|money }}</b>
+        {% if b.rates|length > 1 %}{{ del_btn(url_for('staff_rate_delete', rid=r.id), "O'chirilsinmi?") }}{% endif %}</div>{% endfor %}
+      <form method="post" action="{{ url_for('staff_rate', sid=b.s.id) }}" class="rate-add">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+        <div class="small" style="color:var(--muted);grid-column:1/-1">Oylik o'zgardimi?</div>
+        <label class="field">Qaysi oydan<input class="input" type="month" name="from_month" value="{{ m }}" required></label>
+        <label class="field">Yangi oylik<input class="input" name="salary" data-money inputmode="numeric" placeholder="masalan 3 500 000" required></label>
+        <button class="btn ghost sm" style="grid-column:1/-1;justify-content:center">Oylikni o'zgartirish</button></form>
+    </div>
+  {% endfor %}</div>
+</div>
+{% endif %}
+
+{% if unl and is_manager %}
+{% set sure_n = unl|selectattr('sg.sure')|list|length %}
+<div class="card mt attn" id="boglanmagan">
+  <div class="card-h"><h2>Kassadagi bog'lanmagan «Ish haqi» yozuvlari ({{ unl|length }})</h2>
+    {% if sure_n %}<form method="post" action="{{ url_for('salary_link_all') }}" class="inline" data-confirm="Dastur aniq tanigan {{ sure_n }} ta yozuv bog'lansinmi?">{{ csrf() }}
+      <input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn green sm">{{ icon('check', 15) }} Aniq taniganlarni bog'lash ({{ sure_n }})</button></form>{% endif %}
+    <form method="post" action="{{ url_for('salary_skip_all') }}" class="inline" data-confirm="Ro'yxatdagi {{ unl|length }} ta yozuvning hammasi «oylik emas» deb belgilansinmi? Ular kassada qoladi.">{{ csrf() }}
+      <input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn ghost sm">Qolganlarini yopish ({{ unl|length }})</button></form></div>
+  <div class="card-b small muted" style="padding-bottom:6px">Eski oyliklar kassaga izoh bilan yozilgan. Dastur izohdan xodimni va oyni tanib, taklif qildi — tekshirib «Bog'lash» ni bosing.
+    Bir nechta oy yozilsa summa teng bo'linadi. Oylik bo'lmagan yozuvlar (remont, premiya va h.k.) uchun «Oylik emas».</div>
+  <div class="table-wrap" style="max-height:620px;overflow:auto"><table class="t">
+    <thead><tr><th>Sana</th><th>Izoh</th><th class="num">Summa</th><th style="min-width:420px">Kimga va qaysi oy(lar) uchun</th><th></th></tr></thead>
+    <tbody>{% for r in unl %}
+      <tr><td class="nowrap">{{ r.date|ddate }}</td><td>{{ r.note }}</td><td class="num"><b>{{ r.amount|money }}</b></td>
+        <td><form method="post" action="{{ url_for('salary_link') }}" class="link-form">{{ csrf() }}
+            <input type="hidden" name="next" value="{{ request.full_path }}#boglanmagan"><input type="hidden" name="kassa_id" value="{{ r.id }}">
+            <select class="input" name="staff_id" required><option value="">— xodim —</option>
+              {% for b in board %}<option value="{{ b.s.id }}" {{ 'selected' if b.s.id == r.sg.sid }}>{{ b.s.name }}</option>{% endfor %}</select>
+            <input class="input" name="months" value="{{ r.sg.months|join(', ') }}" placeholder="2026-10, 2026-11" title="Oylarni vergul bilan: YYYY-MM">
+            <button class="btn sm {{ 'green' if r.sg.sure else 'ghost' }}">Bog'lash</button></form>
+          {% if r.sg.guess %}<span class="pend">oy izohda yo'q — taxminiy (oldingi oy)</span>{% elif not r.sg.sal %}<span class="pend">izohda «oylik» so'zi yo'q — oylik emasdir?</span>{% endif %}</td>
+        <td><form method="post" action="{{ url_for('salary_skip', kid=r.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}#boglanmagan">
+          <button class="btn ghost sm nowrap">Oylik emas</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
+<div class="card mt">
+  <div class="card-h"><h2>Berilgan oyliklar tarixi</h2><label class="search">{{ icon('search', 16) }}<input class="input" placeholder="Qidirish" data-filter="#pay-t tbody tr"></label></div>
+  <div class="table-wrap" style="max-height:600px;overflow:auto"><table class="t" id="pay-t">
+    <thead><tr><th>Sana</th><th>Xodim</th><th>Qaysi oy uchun</th><th class="num">Summa</th><th>Izoh</th><th></th></tr></thead>
+    <tbody>{% for p in pays %}
+      <tr><td class="nowrap">{{ p.date|ddate }}</td><td><b>{{ p.sname }}</b></td>
+        <td class="small">{% for mm in p.months.split(',')|sort %}<span class="badge plain gray" style="margin:1px">{{ month_label(mm) }}</span>{% endfor %}</td>
+        <td class="num"><b>{{ p.amount|money }}</b></td><td class="small muted">{{ p.note }}</td>
+        <td class="right nowrap">{% if is_manager %}<form method="post" action="{{ url_for('salary_unlink', kid=p.id) }}" class="inline" title="Oylikdan ajratish (kassada qoladi)">{{ csrf() }}
+            <input type="hidden" name="next" value="{{ request.full_path }}"><button class="icon-btn" title="Oylikdan ajratish — kassada qoladi">↺</button></form>{% endif %}
+          {% if can_delete(p) %}{{ del_btn(url_for('kassa_delete', kid=p.id), "Bu oylik to'lovi kassadan ham o'chirilsinmi?") }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">Hali oylik berilmagan</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}
+
+{% block modals %}
+<dialog id="dlg-sal">
+  <form method="post" action="{{ url_for('salary_pay') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Oylik berish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">Xodim<select class="input" name="staff_id" required>{% for s in staff %}<option value="{{ s.id }}">{{ s.name }}{% if s.position %} — {{ s.position }}{% endif %}</option>{% endfor %}</select></label>
+      <label class="field">Qaysi oy uchun<input class="input" type="month" name="month" required></label>
+      <label class="field">Necha oy uchun<select class="input" name="n">{% for i in range(1, 7) %}<option value="{{ i }}">{{ i }} oy</option>{% endfor %}</select></label>
+      <label class="field">Summa (so'm)<input class="input big" name="amount" data-money inputmode="numeric" required autofocus></label>
+      <label class="field">Sana<input class="input" type="date" name="date" value="{{ today }}"></label>
+      <label class="field full">Izoh<input class="input" name="note" placeholder="ixtiyoriy, masalan: qisman, qolgani keyin"></label>
+    </div>
+    <div class="small muted">Bir necha oy tanlansa, summa oylarga teng bo'linadi. Kassaga «Ish haqi» chiqimi bo'lib yoziladi.</div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn green">{{ icon('check') }} Berish</button></div>
+  </form>
+</dialog>
+{% if is_manager %}
+<dialog id="dlg-staff">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><input type="hidden" name="id">
+    <div class="dlg-h"><h3>Xodim</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field">Ism<input class="input" name="name" required></label>
+      <label class="field">Lavozim<input class="input" name="position" placeholder="tozalovchi, slesar…"></label>
+      <label class="field">Qaysi oydan ishlaydi<input class="input" type="month" name="start_month" required></label>
+      <label class="field">Oylik (yangi xodim uchun)<input class="input" name="salary" data-money placeholder="faqat yangi xodimda"></label>
+      <label class="field full">Kassa izohida qanday yoziladi (vergul bilan)<input class="input" name="aliases" placeholder="masalan: dilnoza, дилноза"></label>
+      <label class="field full">Izoh<input class="input" name="note"></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

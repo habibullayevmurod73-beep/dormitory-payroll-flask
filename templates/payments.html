@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, month_nav, pay_dialog, pay_btn, status_badge, del_btn, pay_edit_dialog, pay_edit_btn, ozod_dialog with context %}
+{% block title %}To'lovlar{% endblock %}
+{% block heading %}Yotoqxona to'lovlari{% endblock %}
+{% block sub %}<div class="sub">Har oy kim to'ladi, kim qarzdor</div>{% endblock %}
+{% block actions %}
+  {{ month_nav('payments_page', m, f=f) }}
+  <a class="btn ghost" href="{{ url_for('payments_excel', m=m) }}">{{ icon('download') }} Excel</a>
+{% endblock %}
+{% block content %}
+{% set pct = (st.collected / st.expected * 100) if st.expected else 0 %}
+<div class="grid g4">
+  <div class="card kpi"><span class="chip c-primary">{{ icon('bed') }}</span><div class="label">Yig'ilishi kerak</div>
+    <div class="val">{{ st.expected|money }}</div><div class="foot">{{ st.count }} kishi</div></div>
+  <div class="card kpi"><span class="chip c-green">{{ icon('wallet') }}</span><div class="label">Yig'ildi</div>
+    <div class="val">{{ st.collected|money }}</div><div class="progress"><i style="width:{{ [pct,100]|min }}%"></i></div></div>
+  <div class="card kpi"><span class="chip c-red">{{ icon('alert') }}</span><div class="label">Umumiy qarz</div>
+    <div class="val">{{ st.debt|money }}</div><div class="foot">o'tgan oylar bilan birga</div></div>
+  <div class="card kpi"><span class="chip c-amber">{{ icon('users') }}</span><div class="label">Holat</div>
+    <div class="val" style="font-size:20px"><span class="kirim">{{ st.paid_n }}</span> / <span style="color:var(--amber)">{{ st.partial_n }}</span> / <span class="chiqim">{{ st.unpaid_n }}</span></div>
+    <div class="foot">to'lagan / qisman / to'lamagan{% if st.exempt_n %} · {{ st.exempt_n }} ozod{% endif %}</div></div>
+</div>
+
+<div class="card mt">
+  <div class="card-h">
+    <div class="pills">
+      <a class="pill {{ 'on' if f == 'all' }}" href="{{ url_for('payments_page', m=m) }}">Hammasi <span class="n">{{ st.count }}</span></a>
+      <a class="pill {{ 'on' if f == 'debt' }}" href="{{ url_for('payments_page', m=m, f='debt') }}">To'lamaganlar <span class="n">{{ st.unpaid_n + st.partial_n }}</span></a>
+      <a class="pill {{ 'on' if f == 'paid' }}" href="{{ url_for('payments_page', m=m, f='paid') }}">To'laganlar va ozodlar <span class="n">{{ st.paid_n + st.exempt_n }}</span></a>
+    </div>
+    <label class="search">{{ icon('search', 16) }}<input class="input" placeholder="Ism yoki xona bo'yicha qidirish" data-filter="#pay-table tbody tr"></label>
+  </div>
+  <div class="table-wrap"><table class="t" id="pay-table">
+    <thead><tr><th>Ism</th><th>Xona</th><th>Sex</th><th class="num">Narx</th><th class="num">Shu oy to'landi</th><th>Usul</th><th class="num">Umumiy qarz</th><th>Holat</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="name" href="{{ url_for('worker_page', wid=r.wid) }}">{{ r.name }}</a></td>
+        <td class="nowrap">{{ r.section }} · {{ r.room_no }}</td>
+        <td class="muted">{{ r.dept or '' }}</td>
+        <td class="num">{{ r.price|money }}</td>
+        <td class="num {{ 'kirim' if r.paid }}">{{ r.paid|money if r.paid else '—' }}</td>
+        <td class="small muted">{{ r.methods }}</td>
+        <td class="num {{ 'chiqim' if r.debt }}">{{ r.debt|money if r.debt else '—' }}</td>
+        <td>{{ status_badge(r) }}</td>
+        <td class="right nowrap">{% if is_manager and not r.exempt %}<button class="btn ghost sm" title="Yotoqxona pulidan ozod qilish" data-open="dlg-ozod"
+            data-action="{{ url_for('exemption_add', wid=r.wid) }}" data-set-oname="{{ r.name }}" data-set-start_month="{{ m }}" data-set-end_month="{{ m }}">Ozod</button>{% endif %}
+          {% if wpays.get(r.wid) and can_delete(wpays[r.wid][0]) %}<button class="btn ghost sm" title="To'lovlarini ko'rish, bekor qilish yoki tuzatish"
+            data-open="dlg-wp-{{ r.wid }}">{{ icon('trash', 14) }} Bekor</button>{% endif %}
+          {% if can_write %}{{ pay_btn(r, m) }}{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="9" class="empty">Bu oyda yotoqxonada hech kim yo'q</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <div class="card-h"><h2>{{ month_label(m) }} — to'lovlar tarixi</h2><span class="muted small">{{ log|length }} ta</span></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Sana</th><th>Ism</th><th>Usul</th><th class="num">Summa</th><th>Kim</th><th></th></tr></thead>
+      <tbody>{% for p in log %}
+        <tr><td class="nowrap">{{ p.date|ddate }}</td><td><a class="name" href="{{ url_for('worker_page', wid=p.worker_id) }}">{{ p.name }}</a>
+          {% if p.worker_id in extra|map(attribute='worker_id')|list %}<span class="badge amber plain">yashamaydi</span>{% endif %}</td>
+          <td class="small">{{ METHODS[p.method] }}</td><td class="num kirim">{{ p.amount|money }}</td>
+          <td class="small muted">{{ p.author or '' }}</td>
+          <td class="right nowrap">{% if can_delete(p) %}{{ pay_edit_btn(p, p.name) }}{{ del_btn(url_for('payment_delete', pid=p.id), "To'lov o'chirilsinmi?") }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="6" class="empty">To'lovlar yo'q</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Barcha qarzdorlar</h2><span class="muted small">{{ month_label(m) }} holatiga</span></div>
+    <div class="list">{% for d in debtors %}
+      <div class="row"><div><a class="t1" href="{{ url_for('worker_page', wid=d.wid) }}">{{ d.name }}</a>
+        <div class="t2">{{ d.dept or '' }}{% if not d.living %} · chiqib ketgan{% endif %}</div></div>
+        <b class="chiqim">{{ d.debt|money }}</b></div>
+    {% else %}<div class="empty">Qarzdor yo'q</div>{% endfor %}</div>
+  </div>
+</div>
+{% endblock %}
+{% block modals %}{{ pay_dialog(m) }}{{ pay_edit_dialog() }}{{ ozod_dialog() }}
+{% for r in rows if wpays.get(r.wid) %}
+<dialog id="dlg-wp-{{ r.wid }}" style="width:min(640px,calc(100vw - 32px))">
+  <div class="dlg-h"><h3>{{ r.name }} — to'lovlari</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+  <div class="dlg-b" style="padding:0">
+    <div class="hint" style="margin:16px 22px 0">Noto'g'ri to'lovni 🗑 bilan bekor qiling yoki ✏️ bilan summasi/oyini tuzating. Bekor qilingan pul qarzga qaytadi va kassadan ayriladi.</div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Qaysi oy uchun</th><th>Sana</th><th>Usul</th><th class="num">Summa</th><th></th></tr></thead>
+      <tbody>{% for p in wpays[r.wid][:12] %}<tr>
+        <td>{{ month_label(p.month) }}</td><td class="nowrap">{{ p.date|ddate }}</td>
+        <td class="small">{{ METHODS[p.method] }}<div class="muted">{{ p.author or '' }}{% if p.note %} · {{ p.note }}{% endif %}</div></td>
+        <td class="num kirim">{{ p.amount|money }}</td>
+        <td class="right nowrap">{% if can_delete(p) %}{{ pay_edit_btn(p, r.name) }}{{ del_btn(url_for('payment_delete', pid=p.id), "Bu to'lov bekor qilinsinmi? Summa qarzga qaytadi.") }}{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</dialog>
+{% endfor %}
+{% endblock %}

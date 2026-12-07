@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kirish · Murod Hisob-kitob</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5"></head>
+<body><div class="auth">
+  <form class="card" method="post">
+    <span class="brand-logo" style="color:#fff">{{ icon('bed', 20) }}</span>
+    <h1>Murod Hisob-kitob</h1>
+    <p class="muted" style="margin:0 0 20px">Davom etish uchun tizimga kiring</p>
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="toast {{ cat }}" style="margin-bottom:14px">{{ msg }}</div>{% endfor %}
+    <div class="stack" style="gap:14px">
+      <label class="field">Login<input class="input" name="username" autofocus autocomplete="username" required></label>
+      <label class="field">Parol<input class="input" type="password" name="password" autocomplete="current-password" required></label>
+      <button class="btn block">Kirish</button>
+    </div>
+  </form>
+</div></body></html>

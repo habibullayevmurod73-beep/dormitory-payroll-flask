@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5"></head>
+<body><div class="auth"><div class="card">
+  <h1>{{ title }}</h1><p class="muted">{{ text }}</p>
+  <a class="btn" href="{{ url_for('dashboard') }}">Bosh sahifaga</a>
+</div></div></body></html>

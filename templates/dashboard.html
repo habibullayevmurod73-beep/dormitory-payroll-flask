@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import pay_dialog, pay_btn, status_badge with context %}
+{% block title %}Bosh sahifa{% endblock %}
+{% block heading %}Assalomu alaykum, {{ (me.full_name or me.username).split(' ')[0] }}!{% endblock %}
+{% block sub %}<div class="sub">{{ month_label(m) }} holati · bugun {{ today|ddate }}</div>{% endblock %}
+{% block actions %}
+  {% if can_write %}<a class="btn ghost" href="{{ url_for('kassa_page') }}">{{ icon('box') }} Chiqim yozish</a>{% endif %}
+  {% if not is_yotoq %}<a class="btn" href="{{ url_for('avans_page') }}">{{ icon('plus') }} Avans berish</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% set pct = (st.collected / st.expected * 100) if st.expected else 0 %}
+{% if report_ready %}
+<a class="card report-ready" href="{{ url_for('report_page', m=report_ready) }}">
+  <b style="display:flex;gap:10px;align-items:center">{{ icon('chart') }} {{ month_label(report_ready) }} oyi hisoboti tayyor — kim avans oldi, kim yotoqxona pulini to'ladi, kassa</b>
+  <span class="btn sm">Ko'rish</span></a>
+{% endif %}
+{% if pending_count %}
+<a class="card attn" href="{{ url_for('avans_page') }}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;margin-bottom:18px">
+  <b style="display:flex;gap:10px;align-items:center">{{ icon('alert') }} {{ pending_count }} ta avans tasdiqlashingizni kutmoqda</b>
+  <span class="btn sm green">Ko'rish</span></a>
+{% endif %}
+<div class="grid g4">
+  <div class="card kpi hero">
+    <span class="chip">{{ icon('box') }}</span>
+    <div class="label">Kassa qoldig'i</div>
+    <div class="val">{{ balance|money }} <small>so'm</small></div>
+    <div class="foot">Yotoqxona kassasidagi pul</div>
+  </div>
+  <div class="card kpi">
+    <span class="chip c-green">{{ icon('wallet') }}</span>
+    <div class="label">{{ month_label(m) }}: yig'ildi</div>
+    <div class="val">{{ st.collected|money }}</div>
+    <div class="foot">{{ st.expected|money }} dan · {{ pct|round|int }}%</div>
+    <div class="progress"><i style="width:{{ [pct,100]|min }}%"></i></div>
+  </div>
+  <div class="card kpi">
+    <span class="chip c-red">{{ icon('alert') }}</span>
+    <div class="label">Qarzdorlik</div>
+    <div class="val">{{ st.debt|money }}</div>
+    <div class="foot"><b class="chiqim">{{ st.unpaid_n }}</b> to'lamagan · <b style="color:var(--amber)">{{ st.partial_n }}</b> qisman</div>
+  </div>
+  <div class="card kpi">
+    <span class="chip c-primary">{{ icon('bed') }}</span>
+    <div class="label">Joylar</div>
+    <div class="val">{{ st.count }} <small>/ {{ cap }}</small></div>
+    <div class="foot">{{ cap - st.count }} ta bo'sh o'rin{% if not is_yotoq %} · avans: {{ av.s|money }}{% endif %}</div>
+  </div>
+</div>
+
+<div class="grid g-main mt">
+  <div class="card">
+    <div class="card-h"><h2>Kirim va chiqim — oxirgi 12 oy</h2>
+      <div class="legend"><span><i style="background:#10b981"></i>Kirim</span><span><i style="background:#f43f5e"></i>Chiqim</span></div></div>
+    <div class="card-b">
+      <div class="chart">
+        {% for c in chart_rows %}
+        <div class="col {{ 'now' if c.m == m }}" data-tip="<b>{{ month_label(c.m) }}</b><br>Kirim: {{ c.kirim|money }}<br>Chiqim: {{ c.chiqim|money }}">
+          <div class="bars"><div class="bar k" style="height:{{ c.kh }}%"></div><div class="bar c" style="height:{{ c.ch }}%"></div></div>
+          <div class="lbl">{{ c.label }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>{{ year }}-yil xarajatlari</h2></div>
+    <div class="card-b">
+      {% for c in cat_rows %}
+      <div class="hbar"><span>{{ c.name }}</span><span class="track"><i style="width:{{ c.pct }}%"></i></span><b class="nowrap">{{ c.sum|money }}</b></div>
+      {% else %}<div class="empty">Xarajat yo'q</div>{% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <div class="card-h"><h2>{{ month_label(m) }}: to'lamaganlar</h2><a class="btn ghost sm" href="{{ url_for('payments_page', f='debt') }}">Hammasi</a></div>
+    <div class="list">
+      {% for r in unpaid %}
+      <div class="row">
+        <div><a class="t1" href="{{ url_for('worker_page', wid=r.wid) }}">{{ r.name }}</a>
+          <div class="t2">{{ r.section }}, {{ r.room_no }}-xona · {{ r.dept or '' }}</div></div>
+        <div style="display:flex;gap:10px;align-items:center">{{ status_badge(r) }}{% if can_write %}{{ pay_btn(r, m) }}{% endif %}</div>
+      </div>
+      {% else %}<div class="empty">{{ icon('check') }} Hamma to'lagan!</div>{% endfor %}
+    </div>
+  </div>
+  {% if not is_yotoq %}<div class="card">
+    <div class="card-h"><h2>Oxirgi amallar</h2></div>
+    <div class="list">
+      {% for a in recent %}
+      <div class="row"><div><div class="t1">{{ a.action }}</div><div class="t2">{{ a.details }}</div></div>
+        <div class="t2 right nowrap">{{ a.author }}<br>{{ a.at[:16]|replace('-', '.') }}</div></div>
+      {% else %}<div class="empty">Hali amallar yo'q</div>{% endfor %}
+    </div>
+  </div>{% endif %}
+</div>
+
+{% if debtors %}
+<div class="card mt">
+  <div class="card-h"><h2>Eng katta qarzdorlar (umumiy)</h2></div>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Ism</th><th>Sex</th><th>Holat</th><th class="num">Qarz</th></tr></thead>
+    <tbody>{% for d in debtors %}
+      <tr><td><a class="name" href="{{ url_for('worker_page', wid=d.wid) }}">{{ d.name }}</a></td><td class="muted">{{ d.dept or '' }}</td>
+        <td>{% if d.living %}<span class="badge gray">Yashayapti</span>{% else %}<span class="badge amber">Chiqib ketgan</span>{% endif %}</td>
+        <td class="num chiqim">{{ d.debt|money }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block modals %}{{ pay_dialog(m) }}{% endblock %}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Birinchi sozlash · Murod Hisob-kitob</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5"></head>
+<body><div class="auth">
+  <form class="card" method="post">
+    <span class="brand-logo" style="color:#fff">{{ icon('bed', 20) }}</span>
+    <h1>Xush kelibsiz!</h1>
+    <p class="muted" style="margin:0 0 20px">Birinchi marta: Admin hisobini yarating. Vakilni keyin Sozlamalardan qo'shasiz.</p>
+    {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="toast {{ cat }}" style="margin-bottom:14px">{{ msg }}</div>{% endfor %}
+    <div class="stack" style="gap:14px">
+      <label class="field">Ismingiz<input class="input" name="full_name" placeholder="Masalan: Murod" required></label>
+      <label class="field">Login (lotin harflarda)<input class="input" name="username" placeholder="admin" required></label>
+      <label class="field">Parol<input class="input" type="password" name="password" required></label>
+      <label class="field">Parolni takrorlang<input class="input" type="password" name="password2" required></label>
+      <button class="btn block">Admin yaratish</button>
+    </div>
+  </form>
+</div></body></html>

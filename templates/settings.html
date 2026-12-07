@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf with context %}
+{% block title %}Sozlamalar{% endblock %}
+{% block heading %}Sozlamalar{% endblock %}
+{% block content %}
+<div class="grid g2">
+  <form class="card" method="post" action="{{ url_for('password_change') }}">
+    {{ csrf() }}
+    <div class="card-h"><h2>Parolimni o'zgartirish</h2></div>
+    <div class="card-b stack" style="gap:12px">
+      <label class="field">Eski parol<input class="input" type="password" name="old" required></label>
+      <div class="form-grid">
+        <label class="field">Yangi parol<input class="input" type="password" name="new" required></label>
+        <label class="field">Takrorlang<input class="input" type="password" name="new2" required></label>
+      </div>
+      <div><button class="btn">Saqlash</button></div>
+    </div>
+  </form>
+  {% if me.role == 'admin' %}
+  <form class="card" method="post" action="{{ url_for('user_add') }}">
+    {{ csrf() }}
+    <div class="card-h"><h2>Yangi foydalanuvchi</h2></div>
+    <div class="card-b stack" style="gap:12px">
+      <div class="form-grid">
+        <label class="field">Ismi<input class="input" name="full_name" placeholder="Vakil" required></label>
+        <label class="field">Login<input class="input" name="username" placeholder="masalan: nurbek" required title="Kamida 3 ta kichik lotin harf yoki raqam"></label>
+        <label class="field">Parol<input class="input" type="password" name="password" required></label>
+        <label class="field">Huquqi<select class="input" name="role">{% for k in ['vakil', 'yotoq', 'bolim', 'admin'] %}<option value="{{ k }}">{{ ROLES[k] }}</option>{% endfor %}</select></label>
+        <label class="check full" id="edit-field" hidden><input type="checkbox" name="can_edit" value="1"> O'zgartirish va o'chirishga ruxsat (belgilanmasa — faqat ko'radi)</label>
+        <label class="field full" id="dept-field" hidden>Qaysi bo'lim ishchilariga avans yozadi
+          <select class="input" name="department_id"><option value="">— tanlang —</option>{% for d in depts %}<option value="{{ d.id }}">{{ d.name }} ({{ d.cnt }} ishchi)</option>{% endfor %}</select></label>
+      </div>
+      <div class="small muted"><b>Yotoqxona mas'uli</b>: faqat Bosh sahifa, Yotoqxona, To'lovlar va Kassani ko'radi (avanslarni ko'rmaydi). Ruxsat bersangiz — shu bo'limlarda qo'shadi, o'zgartiradi, o'chiradi.<br>
+        <b>Bo'lim avanschisi</b>: faqat Avans sahifasini va faqat o'z bo'limi ishchilarini ko'radi. Yozgan avansi siz tasdiqlaguncha «kutilmoqda» turadi; tasdiqlangach o'zgartira olmaydi.<br>
+        <b>Vakil</b>: avans, to'lov, kassa yozadi; faqat o'zi bugun yozganini o'chira oladi. <b>Admin</b>: hammasi.</div>
+      <div><button class="btn">Qo'shish</button></div>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+{% if me.role == 'admin' %}
+<div class="grid g2 mt">
+  <div class="card">
+    <div class="card-h"><h2>Foydalanuvchilar</h2></div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th>Ism</th><th>Login</th><th>Huquq</th><th>Yangi parol</th><th></th></tr></thead>
+      <tbody>{% for u in users %}<tr>
+        <td><b>{{ u.full_name }}</b>{% if not u.active %} <span class="badge red">o'chirilgan</span>{% endif %}</td><td class="muted">{{ u.username }}</td>
+        <td><span class="badge plain {{ 'green' if u.role == 'admin' else ('amber' if u.role == 'bolim' else 'gray') }}">{{ ROLES[u.role] }}</span>{% if u.dept %}<div class="small muted">{{ u.dept }}</div>{% endif %}
+          {% if u.role == 'yotoq' %}<div class="small {{ 'kirim' if u.can_edit else 'muted' }}">{{ "o'zgartira oladi" if u.can_edit else "faqat ko'radi" }}</div>{% endif %}</td>
+        <td><form method="post" action="{{ url_for('user_reset', uid=u.id) }}" style="display:flex;gap:6px">{{ csrf() }}
+          <input class="input" type="password" name="password" placeholder="yangi parol" style="padding:6px 10px;min-width:110px"><button class="btn ghost sm">OK</button></form></td>
+        <td class="right nowrap"><button class="icon-btn" title="Tahrirlash" data-open="dlg-uedit" data-action="{{ url_for('user_edit', uid=u.id) }}"
+            data-set-full_name="{{ u.full_name }}" data-set-role="{{ u.role }}" data-set-department_id="{{ u.department_id or '' }}" data-can-edit="{{ u.can_edit }}">{{ icon('edit', 16) }}</button>
+          {% if u.id != me.id %}<form method="post" action="{{ url_for('user_toggle', uid=u.id) }}" class="inline">{{ csrf() }}
+          <button class="btn ghost sm">{{ 'Bloklash' if u.active else 'Faollashtirish' }}</button></form>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="stack">
+    <form class="card" method="post" action="{{ url_for('limit_save') }}">
+      {{ csrf() }}
+      <div class="card-h"><h2>Avans limiti</h2><span class="muted small">hozir: {{ avans_limit()|money if avans_limit() else "yo'q" }}</span></div>
+      <div class="card-b stack" style="gap:10px">
+        <label class="field">Umumiy limit (sexiga alohida yozilmaganlar uchun)
+          <input class="input" name="limit" data-money value="{{ avans_limit()|money }}" required></label>
+        <div class="small muted">Bir ishchiga bir oyda yoziladigan jami avans (yotoqxona ushlanmasi bilan) limitdan oshsa — Admin, Vakil va Bo'lim avanschisiga ogohlantirish chiqadi.</div>
+      </div>
+      <div class="list" style="border-top:1px solid var(--border)">
+        {% for d in depts %}
+        <div class="row" style="padding:8px 20px"><span>{{ d.name }} <span class="muted small">({{ d.cnt }})</span></span>
+          <input class="input" name="dl_{{ d.id }}" data-money value="{{ d.avans_limit|money if d.avans_limit is not none else '' }}"
+                 placeholder="umumiy ({{ avans_limit()|money }})" style="width:170px;padding:6px 10px;text-align:right"></div>
+        {% endfor %}
+      </div>
+      <div class="card-b" style="border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="small muted">Bo'sh — umumiy limit amal qiladi · <b>0</b> — shu sexda ogohlantirish yo'q</span>
+        <button class="btn">Saqlash</button>
+      </div>
+    </form>
+    <div class="card">
+      <div class="card-h"><h2>Sexlar / bo'limlar</h2></div>
+      <div class="card-b">
+        <div class="list" style="margin:-8px -20px 14px">{% for d in depts %}
+          <div class="row"><form method="post" action="{{ url_for('dept_edit', did=d.id) }}" style="display:flex;gap:8px;flex:1">{{ csrf() }}
+              <input class="input" name="name" value="{{ d.name }}" style="padding:6px 10px"><button class="btn ghost sm">Saqlash</button></form>
+            <span class="muted small nowrap">{{ d.cnt }} ishchi</span>
+            {% if d.cnt %}<form method="post" action="{{ url_for('dept_merge', did=d.id) }}" class="inline" style="display:flex;gap:6px"
+                data-confirm="«{{ d.name }}» bo'limining barcha ishchilari tanlangan bo'limga o'tkazilib, bu bo'lim o'chirilsinmi?">{{ csrf() }}
+              <select class="input" name="target" style="padding:6px 8px;width:auto" required><option value="">qo'shish →</option>
+                {% for d2 in depts if d2.id != d.id %}<option value="{{ d2.id }}">{{ d2.name }}</option>{% endfor %}</select>
+              <button class="btn ghost sm">Birlashtirish</button></form>{% endif %}
+            {% if not d.cnt %}<form method="post" action="{{ url_for('dept_delete', did=d.id) }}" class="inline" data-confirm="«{{ d.name }}» bo'limi o'chirilsinmi?">{{ csrf() }}
+              <button class="icon-btn danger" title="O'chirish">{{ icon('trash', 16) }}</button></form>{% endif %}</div>
+        {% endfor %}</div>
+        <form method="post" action="{{ url_for('dept_add') }}" style="display:flex;gap:10px">{{ csrf() }}
+          <input class="input" name="name" placeholder="Yangi bo'lim nomi" required><button class="btn ghost">Qo'shish</button></form>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Avtomatik zaxira (Excel)</h2>
+        <form method="post" action="{{ url_for('backup_now') }}" class="inline">{{ csrf() }}
+          <button class="btn sm">{{ icon('download', 15) }} Hozir zaxira olish</button></form></div>
+      <div class="card-b small muted" style="padding-bottom:8px">Kuniga 2 marta (kunning birinchi va ikkinchi yarmida) avtomatik olinadi,
+        oxirgi {{ keep_days }} kunligi saqlanadi, eskilari o'zi o'chadi.<br>Papka: <code>{{ xdir }}</code></div>
+      <div class="list" style="max-height:260px;overflow:auto">{% for b in xbackups %}
+        <div class="row" style="padding:8px 20px"><span>{{ b.when.strftime('%d.%m.%Y %H:%M') }}
+          <span class="muted small">· {{ (b.size / 1024)|round|int }} KB</span></span>
+          <a class="btn ghost sm" href="{{ url_for('backup_file', name=b.name) }}">{{ icon('download', 14) }} Yuklab olish</a></div>
+      {% else %}<div class="empty small">Hali zaxira yo'q — dastur ishga tushgach bir necha soniyada birinchisi olinadi.</div>{% endfor %}</div>
+      <div class="card-b small muted" style="border-top:1px solid var(--border)">
+        Bundan tashqari har kuni bazaning o'zi ham nusxalanadi (<code>data/backups</code>, 30 kun) ·
+        <a href="{{ url_for('backup_download') }}" style="color:var(--primary)">bazani yuklab olish (.db)</a>.
+        Haftada bir marta Excel faylni fleshka yoki Telegramga saqlab qo'ying.</div>
+    </div>
+  </div>
+</div>
+
+<div class="card mt">
+  <div class="card-h"><h2>Amallar jurnali</h2><span class="muted small">kim, qachon, nima qildi</span></div>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Vaqt</th><th>Kim</th><th>Amal</th><th>Tafsilot</th></tr></thead>
+    <tbody>{% for a in log %}<tr><td class="nowrap small">{{ a.at }}</td><td>{{ a.author }}</td><td><b>{{ a.action }}</b></td><td class="small">{{ a.details }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">Bo'sh</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block modals %}
+{% if me.role == 'admin' %}
+<dialog id="dlg-uedit">
+  <form method="post">
+    {{ csrf() }}
+    <div class="dlg-h"><h3>Foydalanuvchini tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">Ismi<input class="input" name="full_name" required></label>
+      <label class="field">Huquqi<select class="input" name="role">{% for k, v in ROLES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label class="check full" data-row="edit"><input type="checkbox" name="can_edit" value="1"> O'zgartirish va o'chirishga ruxsat</label>
+      <label class="field" data-row="dept">Bo'lim (avanschi uchun)<select class="input" name="department_id"><option value="">—</option>{% for d in depts %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+const roleSel = document.querySelector('select[name=role]');
+if (roleSel) roleSel.addEventListener('change', () => {
+  document.getElementById('dept-field').hidden = roleSel.value !== 'bolim';
+  document.getElementById('edit-field').hidden = roleSel.value !== 'yotoq';
+});
+const uRole = document.querySelector('#dlg-uedit select[name=role]');
+function uSync() {
+  const d = document.getElementById('dlg-uedit');
+  d.querySelector('[data-row=dept]').hidden = uRole.value !== 'bolim';
+  d.querySelector('[data-row=edit]').hidden = uRole.value !== 'yotoq';
+}
+if (uRole) { uRole.addEventListener('change', uSync); uRole.addEventListener('input', uSync); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-open="dlg-uedit"]');
+  if (b) { document.querySelector('#dlg-uedit [name=can_edit]').checked = b.dataset.canEdit === '1'; uSync(); }
+});
+</script>
+{% endblock %}

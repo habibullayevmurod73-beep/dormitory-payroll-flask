@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, status_badge with context %}
+{% block title %}Ishchilar{% endblock %}
+{% block heading %}Ishchilar{% endblock %}
+{% block sub %}<div class="sub">{{ ws|length }} ta {{ 'arxivdagi' if archived else 'faol' }} ishchi</div>{% endblock %}
+{% block actions %}
+  <a class="btn ghost" href="{{ url_for('workers_page', arxiv='0' if archived else '1') }}">{{ 'Faollar' if archived else 'Arxiv' }}</a>
+  <button class="btn" data-open="dlg-worker">{{ icon('plus') }} Yangi ishchi</button>
+{% endblock %}
+{% block content %}
+<div class="tabs-row">
+  <div class="pills" id="dept-pills">
+    <button class="pill on" data-dept="">Hammasi</button>
+    {% for d in depts if d.cnt %}<button class="pill" data-dept="{{ d.name }}">{{ d.name }} <span class="n">{{ d.cnt }}</span></button>{% endfor %}
+    <button class="pill" data-dept="__dorm">{{ icon('bed', 14) }} Yotoqxonadagilar</button>
+  </div>
+  <label class="search">{{ icon('search', 16) }}<input class="input" placeholder="Ism bo'yicha qidirish" id="w-search"></label>
+</div>
+{% if me.role == 'admin' %}
+<form method="post" action="{{ url_for('workers_transfer') }}" id="tr-form" class="card attn" hidden
+      style="position:sticky;top:10px;z-index:5;margin-bottom:14px;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"
+      data-confirm="Tanlangan ishchilar boshqa bo'limga o'tkazilsinmi?">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+  <b><span id="tr-n">0</span> ta ishchi tanlandi →</b>
+  <select class="input" name="dept" style="width:auto;min-width:200px"><option value="">— bo'limni tanlang —</option>
+    {% for d in depts %}<option>{{ d.name }}</option>{% endfor %}</select>
+  <input class="input" name="new_dept" placeholder="yoki yangi bo'lim nomi" style="width:auto;min-width:180px">
+  <button class="btn green">{{ icon('check', 16) }} O'tkazish</button>
+  <button type="button" class="btn ghost sm" id="tr-clear">Bekor</button>
+</form>
+{% endif %}
+<div class="card">
+  <div class="table-wrap"><table class="t" id="w-table">
+    <thead><tr>{% if me.role == 'admin' %}<th style="width:36px"><input type="checkbox" id="tr-all" title="Ko'rinib turganlarning hammasi"></th>{% endif %}<th>Ism</th><th>Sex</th><th>Yotoqxona</th><th>{{ month_label(m) }}</th><th class="num">Avans ({{ month_label(m) }})</th><th>Telefon</th></tr></thead>
+    <tbody>{% for w in ws %}{% set r = dorm.get(w.id) %}
+      <tr data-dept="{{ w.dept or '' }}" data-dorm="{{ 1 if r else 0 }}">
+        {% if me.role == 'admin' %}<td><input type="checkbox" name="wid" value="{{ w.id }}" form="tr-form" class="tr-cb"></td>{% endif %}
+        <td><a class="name" href="{{ url_for('worker_page', wid=w.id) }}">{{ w.name }}</a></td>
+        <td class="muted">{{ w.dept or '—' }}</td>
+        <td>{% if r %}{{ r.section }} · {{ r.room_no }}-xona{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if r %}{{ status_badge(r) }}{% endif %}</td>
+        <td class="num">{{ av.get(w.id)|money if av.get(w.id) else '—' }}</td>
+        <td class="muted">{{ w.phone or '' }}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="empty">Ishchilar yo'q</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block modals %}
+<dialog id="dlg-worker">
+  <form method="post" action="{{ url_for('worker_save') }}">
+    {{ csrf() }}
+    <div class="dlg-h"><h3>Yangi ishchi</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">To'liq ism<input class="input" name="name" required autofocus></label>
+      <label class="field">Sex / bo'lim<select class="input" name="dept"><option value="">—</option>{% for d in depts %}<option>{{ d.name }}</option>{% endfor %}</select></label>
+      <label class="field">Telefon<input class="input" name="phone"></label>
+      <label class="field full">Izoh<input class="input" name="note"></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+let dept = '';
+const rows = $$('#w-table tbody tr[data-dept]');
+function apply() {
+  const v = $('#w-search').value.trim().toLowerCase();
+  rows.forEach(r => {
+    const okD = !dept || (dept === '__dorm' ? r.dataset.dorm === '1' : r.dataset.dept === dept);
+    r.style.display = okD && (!v || r.textContent.toLowerCase().includes(v)) ? '' : 'none';
+  });
+}
+$$('#dept-pills .pill').forEach(p => p.addEventListener('click', () => {
+  $$('#dept-pills .pill').forEach(x => x.classList.remove('on'));
+  p.classList.add('on'); dept = p.dataset.dept; apply();
+}));
+$('#w-search').addEventListener('input', apply);
+const trForm = $('#tr-form');
+if (trForm) {
+  const cbs = $$('.tr-cb');
+  const sync = () => { const n = cbs.filter(c => c.checked).length; $('#tr-n').textContent = n; trForm.hidden = !n; };
+  cbs.forEach(c => c.addEventListener('change', sync));
+  $('#tr-all').addEventListener('change', e => {
+    cbs.forEach(c => { if (c.closest('tr').style.display !== 'none') c.checked = e.target.checked; }); sync();
+  });
+  $('#tr-clear').addEventListener('click', () => { cbs.forEach(c => c.checked = false); $('#tr-all').checked = false; sync(); });
+}
+</script>
+{% endblock %}

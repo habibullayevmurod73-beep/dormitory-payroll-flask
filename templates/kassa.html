@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, del_btn with context %}
+{% block title %}Kassa{% endblock %}
+{% block heading %}Yotoqxona kassasi{% endblock %}
+{% block sub %}<div class="sub">Kirim · chiqim · qoldiq. Yotoqxona to'lovlari kassaga avtomatik tushadi.</div>{% endblock %}
+{% block actions %}
+  <form method="get" class="month-nav">
+    <select class="input" name="m" onchange="this.form.submit()" style="min-width:180px">
+      <option value="">Barcha oylar</option>
+      {% for mm in months %}<option value="{{ mm }}" {{ 'selected' if mm == m }}>{{ month_label(mm) }}</option>{% endfor %}
+    </select>
+  </form>
+  <a class="btn ghost" href="{{ url_for('kassa_excel') }}">{{ icon('download') }} Excel</a>
+  {% if can_write %}<button class="btn ghost" data-open="dlg-kirim">{{ icon('down') }} Kirim</button>
+  <button class="btn danger" data-open="dlg-chiqim">{{ icon('up') }} Chiqim</button>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="grid g3">
+  <div class="card kpi hero"><span class="chip">{{ icon('box') }}</span><div class="label">Hozirgi qoldiq</div>
+    <div class="val">{{ balance|money }} <small>so'm</small></div></div>
+  <div class="card kpi"><span class="chip c-green">{{ icon('down') }}</span><div class="label">Kirim {{ '· ' ~ month_label(m) if m else '· hammasi' }}</div>
+    <div class="val kirim">{{ k|money }}</div></div>
+  <div class="card kpi"><span class="chip c-red">{{ icon('up') }}</span><div class="label">Chiqim {{ '· ' ~ month_label(m) if m else '· hammasi' }}</div>
+    <div class="val chiqim">{{ c|money }}</div></div>
+</div>
+
+<div class="grid g-main mt">
+  <div class="card">
+    <div class="card-h"><h2>Harakatlar</h2>
+      <label class="search">{{ icon('search', 16) }}<input class="input" placeholder="Izoh bo'yicha qidirish" data-filter="#kassa-t tbody tr"></label></div>
+    <div class="table-wrap"><table class="t" id="kassa-t">
+      <thead><tr><th>Sana</th><th>Izoh</th><th class="num">Kirim</th><th class="num">Chiqim</th><th class="num">Qoldiq</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr>
+          <td class="nowrap">{{ r.date|ddate }}</td>
+          <td>{{ r.note }}<div class="small muted">{{ r.category or '' }}{% if r.author %} · {{ r.author }}{% endif %}
+            {% if r.id and sal.get(r.id) %} · <a href="{{ url_for('salary_page') }}" class="badge blue plain">Oylik: {{ sal[r.id].name }} · {{ sal[r.id].months|join(', ') }}</a>{% endif %}</div></td>
+          <td class="num kirim">{{ r.amount|money if r.kind == 'kirim' else '' }}</td>
+          <td class="num chiqim">{{ r.amount|money if r.kind == 'chiqim' else '' }}</td>
+          <td class="num"><b>{{ r.balance|money }}</b></td>
+          <td class="right">{% if r.source == 'dorm' %}<a class="icon-btn" title="To'lovlarni ko'rish" href="{{ url_for('payments_page', m=r.month) }}">{{ icon('right', 16) }}</a>
+            {% elif can_delete(r) %}<span class="nowrap"><button class="icon-btn" title="Tahrirlash" data-open="dlg-kedit"
+              data-action="{{ url_for('kassa_edit', kid=r.id) }}" data-set-kind="{{ r.kind }}" data-set-amount="{{ r.amount|money }}"
+              data-set-category="{{ r.category or 'Boshqa' }}" data-set-date="{{ r.date }}" data-set-note="{{ r.note }}">{{ icon('edit', 16) }}</button>
+              {{ del_btn(url_for('kassa_delete', kid=r.id)) }}</span>{% endif %}</td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty">Yozuvlar yo'q</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+  <div class="card" style="align-self:start">
+    <div class="card-h"><h2>Xarajatlar turi</h2></div>
+    <div class="card-b">
+      {% set mx = (cats[0][1] if cats else 1) %}
+      {% for name, s in cats %}
+      <div class="hbar"><span>{{ name }}</span><span class="track"><i style="width:{{ (s / mx * 100)|round(1) }}%"></i></span><b class="nowrap">{{ s|money }}</b></div>
+      {% else %}<div class="empty">Chiqim yo'q</div>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block modals %}
+<dialog id="dlg-kedit">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Kassa yozuvini tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field">Turi<select class="input" name="kind"><option value="chiqim">Chiqim</option><option value="kirim">Kirim</option></select></label>
+      <label class="field">Summa<input class="input" name="amount" data-money required></label>
+      <label class="field">Kategoriya<select class="input" name="category">
+        {% for c_ in chiqim_cats + kirim_cats + ["Yotoqxona to'lovlari"] %}<option>{{ c_ }}</option>{% endfor %}</select></label>
+      <label class="field">Sana<input class="input" type="date" name="date"></label>
+      <label class="field full">Izoh<input class="input" name="note" required></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% for kind, cats_, title, btn in [('chiqim', chiqim_cats, 'Chiqim yozish', 'danger'), ('kirim', kirim_cats, 'Kirim yozish', 'green')] %}
+<dialog id="dlg-{{ kind }}">
+  <form method="post" action="{{ url_for('kassa_add') }}">
+    {{ csrf() }}<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>{{ title }}</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <label class="field">Summa (so'm)<input class="input big" name="amount" data-money inputmode="numeric" required autofocus></label>
+      <div class="form-grid">
+        <label class="field">Turi<select class="input" name="category"{% if kind == 'chiqim' %} id="k-cat"{% endif %}>{% for c_ in cats_ %}<option>{{ c_ }}</option>{% endfor %}</select></label>
+        <label class="field">Sana<input class="input" type="date" name="date" value="{{ today }}"></label>
+        {% if kind == 'chiqim' and staff %}
+        <div class="full sal-box" id="k-sal" hidden>
+          <div class="form-grid">
+            <label class="field full">Xodim (oylik bo'lsa)<select class="input" name="staff_id" id="k-staff">
+              <option value="">— xodim oyligi emas (remont, premiya…) —</option>
+              {% for s in staff %}<option value="{{ s.id }}" data-salary="{{ s.salary }}">{{ s.name }}{% if s.position %} — {{ s.position }}{% endif %} · {{ s.salary|money }}</option>{% endfor %}
+            </select></label>
+            <label class="field">Qaysi oy uchun<input class="input" type="month" name="salary_month" value="{{ prev_month }}"></label>
+            <label class="field">Necha oy uchun<select class="input" name="n">{% for i in range(1, 7) %}<option value="{{ i }}">{{ i }} oy</option>{% endfor %}</select></label>
+          </div>
+          <div class="small muted" style="margin-top:6px">Xodim tanlansa — chiqim «Oyliklar» jadvaliga o'zi tushadi, izoh bo'sh bo'lsa o'zi yoziladi. Bir necha oy tanlansa summa teng bo'linadi.</div>
+        </div>
+        {% endif %}
+        <label class="field full">Izoh<input class="input" name="note" {{ 'required' if kind != 'chiqim' }} id="k-note-{{ kind }}" placeholder="{{ 'Masalan: Elektr toki sentyabr' if kind == 'chiqim' else 'Masalan: Pul qaytarildi' }}"></label>
+      </div>
+      {% if kind == 'kirim' %}<div class="hint">Ishchilarning yotoqxona to'lovlarini bu yerga yozmang — ular «To'lovlar» yoki «Avans» orqali kassaga o'zi tushadi.</div>{% endif %}
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn {{ btn }}">Saqlash</button></div>
+  </form>
+</dialog>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const cat = document.getElementById('k-cat'), box = document.getElementById('k-sal'),
+        st = document.getElementById('k-staff');
+  if (!cat || !box) return;
+  const form = cat.closest('form'), amt = form.querySelector('[name=amount]');
+  const sync = () => { box.hidden = cat.value !== 'Ish haqi'; if (box.hidden) st.value = ''; };
+  cat.addEventListener('change', sync);
+  st.addEventListener('change', () => {
+    const o = st.selectedOptions[0];
+    if (o && o.dataset.salary && !amt.value.trim()) { amt.value = fmt(o.dataset.salary); }
+  });
+  form.addEventListener('submit', e => {
+    const note = form.querySelector('[name=note]');
+    if (!note.value.trim() && !st.value) { e.preventDefault(); alert('Izohni yozing (yoki «Ish haqi» bo\'lsa xodimni tanlang).'); note.focus(); }
+  });
+  sync();
+})();
+</script>
+{% endblock %}

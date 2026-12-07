@@ -1,0 +1,103 @@
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro month_nav(endpoint, m) %}
+<div class="month-nav">
+  <a class="icon-btn" href="{{ url_for(endpoint, m=month_add(m, -1), **kwargs) }}" title="Oldingi oy">{{ icon('left') }}</a>
+  <form method="get" action="{{ url_for(endpoint) }}">
+    {% for k, v in kwargs.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="month-pill">
+      <span>{{ month_label(m) }}</span>
+      <input type="month" name="m" value="{{ m }}" onchange="this.form.submit()">
+    </label>
+  </form>
+  <a class="icon-btn" href="{{ url_for(endpoint, m=month_add(m, 1), **kwargs) }}" title="Keyingi oy">{{ icon('right') }}</a>
+  {% if m != this_month %}<a class="btn ghost sm" href="{{ url_for(endpoint, **kwargs) }}">Shu oy</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro status_badge(r) %}
+<span class="badge {{ {'paid':'green','partial':'amber','unpaid':'red','exempt':'blue'}[r.status] }}"{% if r.exempt_reason %} title="{{ r.exempt_reason }}"{% endif %}>{{ r.status_label }}</span>
+{% endmacro %}
+
+{% macro pay_dialog(m) %}
+<dialog id="dlg-pay">
+  <form method="post" action="{{ url_for('payment_add') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <input type="hidden" name="worker_id">
+    <div class="dlg-h"><h3>Yotoqxona to'lovi</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <div class="hint"><b data-field="name"></b> · <span data-field="info"></span></div>
+      <label class="field">Summa (so'm)<input class="input big" name="amount" data-money inputmode="numeric" required autofocus></label>
+      <div class="form-grid">
+        <label class="field">Qaysi oy uchun<input class="input" type="month" name="month" value="{{ m }}" required></label>
+        <label class="field">Sana<input class="input" type="date" name="date" value="{{ today }}"></label>
+        <label class="field">Usul
+          <select class="input" name="method">
+            <option value="naqd">Naqd</option><option value="plastik">Plastik</option>
+            <option value="avans">Avansdan / oylikdan ushlandi</option>
+          </select></label>
+        <label class="field">Izoh<input class="input" name="note" placeholder="ixtiyoriy"></label>
+      </div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn green">{{ icon('check') }} Saqlash</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro pay_btn(r, m, label="To'lov") %}
+<button class="btn sm {{ 'ghost' if r.status == 'paid' else '' }}" data-open="dlg-pay" data-set-worker_id="{{ r.wid }}"
+  data-set-name="{{ r.name }}" data-set-info="{{ r.section }}, {{ r.room_no }}-xona · {{ r.price|money }} so'm{% if r.debt %} · qarz {{ r.debt|money }}{% endif %}"
+  data-set-amount="{{ r.suggest or r.price }}" data-set-month="{{ m }}">{{ icon('plus', 15) }} {{ label }}</button>
+{% endmacro %}
+
+{% macro pay_edit_dialog() %}
+<dialog id="dlg-pedit">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>To'lovni tahrirlash</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <div class="hint"><b data-field="pname"></b></div>
+      <div class="form-grid">
+        <label class="field">Summa<input class="input big" name="amount" data-money required></label>
+        <label class="field">Qaysi oy uchun<input class="input" type="month" name="month" required></label>
+        <label class="field">Usul<select class="input" name="method">{% for k, v in METHODS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+        <label class="field">Sana<input class="input" type="date" name="date"></label>
+        <label class="field full">Izoh<input class="input" name="note"></label>
+      </div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro pay_edit_btn(p, name) %}
+<button class="icon-btn" title="Tahrirlash" data-open="dlg-pedit" data-action="{{ url_for('payment_edit', pid=p.id) }}"
+  data-set-pname="{{ name }}" data-set-amount="{{ p.amount|money }}" data-set-month="{{ p.month or p.dmonth }}" data-set-method="{{ p.method }}"
+  data-set-date="{{ p.date }}" data-set-note="{{ p.note or '' }}">{{ icon('edit', 16) }}</button>
+{% endmacro %}
+
+{% macro ozod_dialog() %}
+<dialog id="dlg-ozod">
+  <form method="post">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Yotoqxona pulidan ozod qilish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <div class="hint"><b data-field="oname"></b></div>
+      <div class="form-grid">
+        <label class="field">Qaysi oydan<input class="input" type="month" name="start_month" required></label>
+        <label class="field">Qaysi oygacha (bo'sh = muddatsiz)<input class="input" type="month" name="end_month"></label>
+        <label class="field full">Sabab<input class="input" name="reason" required placeholder="Masalan: oshpaz, kelishuv bo'yicha; ta'tilda"></label>
+      </div>
+      <div class="small muted">Shu oylarda undan yotoqxona puli talab qilinmaydi va qarz yozilmaydi. Keyin bekor qilish mumkin.</div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Ozod qilish</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro del_btn(action, text='O\'chirilsinmi?') %}
+<form method="post" action="{{ action }}" class="inline" data-confirm="{{ text }}">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+  <button class="icon-btn danger" title="O'chirish">{{ icon('trash', 16) }}</button>
+</form>
+{% endmacro %}

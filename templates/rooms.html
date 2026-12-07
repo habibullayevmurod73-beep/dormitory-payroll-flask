@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import csrf, month_nav, pay_dialog with context %}
+{% block title %}Yotoqxona{% endblock %}
+{% block heading %}Yotoqxona{% endblock %}
+{% block sub %}<div class="sub">{{ st.count }} kishi yashaydi · {{ st.paid_n }} to'lagan · {{ st.unpaid_n + st.partial_n }} to'lamagan</div>{% endblock %}
+{% block actions %}
+  {{ month_nav('rooms_page', m) }}
+  {% if is_manager %}<button class="btn ghost" data-open="dlg-room" data-set-id="" data-set-section="" data-set-number="" data-set-capacity="2" data-set-price="500 000">{{ icon('plus') }} Xona</button>{% endif %}
+  {% if can_write %}<button class="btn" data-open="dlg-join" data-set-room_id="">{{ icon('plus') }} Joylashtirish</button>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="legend" style="margin-bottom:4px">
+  <span><i style="background:var(--green)"></i>To'lagan</span><span><i style="background:var(--amber)"></i>Qisman</span>
+  <span><i style="background:var(--red)"></i>To'lamagan</span><span><i style="background:#3b82f6"></i>Ozod</span><span class="muted">· ismni bossangiz — ishchi sahifasi</span>
+</div>
+{% for s in sections %}
+<div class="section-h">
+  <h2>{{ s.name }}</h2>
+  <span class="badge gray plain">{{ s.occ }} / {{ s.cap }} o'rin band</span>
+</div>
+<div class="rooms">
+  {% for x in s.rooms %}{% set rm = x.room %}
+  <div class="card room">
+    <div class="room-h">
+      <b>{{ rm.number }}-xona</b>
+      <span style="display:flex;gap:6px;align-items:center">
+        <span class="tag">{{ rm.price|money }}</span>
+        {% if is_manager %}<button class="icon-btn" style="width:28px;height:28px" title="Tahrirlash" data-open="dlg-room"
+          data-set-id="{{ rm.id }}" data-set-section="{{ rm.section }}" data-set-number="{{ rm.number }}"
+          data-set-capacity="{{ rm.capacity }}" data-set-price="{{ rm.price|money }}">{{ icon('edit', 14) }}</button>{% endif %}
+      </span>
+    </div>
+    <div class="occ-bar">{% for i in range(rm.capacity) %}<i class="{{ 'on' if i < x.occ|length }}"></i>{% endfor %}</div>
+    <div class="beds">
+      {% for r in x.occ %}
+      <a class="bed {{ r.status }}" href="{{ url_for('worker_page', wid=r.wid) }}"
+         data-tip="{{ r.name }}<br>{{ r.dept or '' }}<br>{{ r.status_label }}{% if r.exempt %} ({{ r.exempt_reason }}){% else %}: {{ r.paid|money }} / {{ r.price|money }}{% endif %}{% if r.debt %}<br>Umumiy qarz: {{ r.debt|money }}{% endif %}">
+        <span class="dot"></span><span class="nm">{{ r.name }}</span>
+        <span class="pr">{{ 'ozod' if r.exempt else r.price|money }}</span>
+      </a>
+      {% endfor %}
+      {% for i in range(x.free) %}
+      {% if can_write %}<button class="bed free" data-open="dlg-join" data-set-room_id="{{ rm.id }}" data-set-price="{{ rm.price|money }}">{{ icon('plus', 15) }} Bo'sh o'rin</button>
+      {% else %}<div class="bed free" style="cursor:default">Bo'sh o'rin</div>{% endif %}
+      {% endfor %}
+      {% if x.occ|length > rm.capacity %}<div class="hint amber">O'rinlar sonidan ko'p odam yozilgan</div>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">Hali xonalar yo'q. {% if is_manager %}«Xona» tugmasi bilan qo'shing.{% endif %}</div>
+{% endfor %}
+{% endblock %}
+
+{% block modals %}
+<datalist id="workers-list">{% for w in workers %}<option value="{{ w.name }}">{{ w.dept or '' }}</option>{% endfor %}</datalist>
+<dialog id="dlg-join">
+  <form method="post" action="{{ url_for('resident_add') }}">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Yotoqxonaga joylashtirish</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b">
+      <label class="field">Ishchi (ro'yxatdan tanlang yoki yangi ism yozing)
+        <input class="input" name="name" list="workers-list" autocomplete="off" required autofocus></label>
+      <div class="form-grid">
+        <label class="field">Xona
+          <select class="input" name="room_id" required>
+            <option value="">— tanlang —</option>
+            {% for rm in all_rooms %}<option value="{{ rm.id }}">{{ rm.section }} · {{ rm.number }}-xona</option>{% endfor %}
+          </select></label>
+        <label class="field">Oylik narx<input class="input" name="price" data-money placeholder="xona narxi"></label>
+        <label class="field">Qaysi oydan<input class="input" type="month" name="start_month" value="{{ m }}" required></label>
+        <label class="field">Sex (yangi ishchi bo'lsa)
+          <select class="input" name="dept"><option value="">—</option>{% for d in depts %}<option>{{ d.name }}</option>{% endfor %}</select></label>
+        <label class="check full small"><input type="checkbox" name="confirm_new" value="1"> Ro'yxatda yo'q yangi ishchi (o'xshash ism bo'lsa ham yaratilsin)</label>
+      </div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Joylashtirish</button></div>
+  </form>
+</dialog>
+{% if is_manager %}
+<dialog id="dlg-room">
+  <form method="post" action="{{ url_for('room_save') }}">
+    {{ csrf() }}<input type="hidden" name="id"><input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="dlg-h"><h3>Xona</h3><button type="button" class="icon-btn" data-close>✕</button></div>
+    <div class="dlg-b"><div class="form-grid">
+      <label class="field full">Bo'lim (etaj)
+        <input class="input" name="section" list="sections-list" required placeholder="2-etaj Oddiy">
+        <datalist id="sections-list">{% for s in section_names %}<option value="{{ s }}">{% endfor %}</datalist></label>
+      <label class="field">Xona raqami<input class="input" type="number" name="number" min="1" required></label>
+      <label class="field">O'rinlar soni<input class="input" type="number" name="capacity" min="1" required></label>
+      <label class="field full">Bir kishi uchun oylik narx<input class="input" name="price" data-money required></label>
+    </div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-close>Bekor</button><button class="btn">Saqlash</button></div>
+  </form>
+</dialog>
+{% endif %}
+{{ pay_dialog(m) }}
+{% endblock %}
